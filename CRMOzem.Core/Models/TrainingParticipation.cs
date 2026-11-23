@@ -26,5 +26,12 @@ namespace CRMOzem.Core.Models
 
         public bool IsCompleted { get; set; } = false;
         public DateTime? CompletedAt { get; set; }
+
+        /// <summary>Yüz yüze eğitim yoklaması: true katıldı, false katılmadı, null işaretlenmedi.</summary>
+        public bool? YoklamaKatildi { get; set; }
+
+        /// <summary>Yoklamayı işaretleyen (İK) kişinin adı.</summary>
+        [MaxLength(150)]
+        public string? YoklamaIsaretleyen { get; set; }
     }
 }

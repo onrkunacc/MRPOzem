@@ -1,118 +1,223 @@
-﻿@{
+﻿@model CRMOzem.Web.Models.AnaSayfaVm
+@using System.Text.RegularExpressions
+@{
     ViewData["Title"] = "Ana Sayfa";
     Layout = "~/Views/Shared/_Layout.cshtml";
+    var tr = new System.Globalization.CultureInfo("tr-TR");
+    var saat = DateTime.Now.Hour;
+    var selam = saat < 5 ? "İyi geceler" : saat < 12 ? "Günaydın" : saat < 18 ? "İyi günler" : "İyi akşamlar";
+    var ilkAd = (Model.Ad ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+    var b = Model.Bakiye;
+    var degisim = Model.GecenAyMasraf > 0 ? (Model.BuAyMasraf - Model.GecenAyMasraf) / Model.GecenAyMasraf * 100 : (decimal?)null;
+
+    // Duyuru metni: HTML kodlanır, bağlantılar tıklanabilir, satır sonları korunur
+    Microsoft.AspNetCore.Html.IHtmlContent Metin(string? s)
+    {
+        var e = System.Net.WebUtility.HtmlEncode(s ?? "");
+        e = Regex.Replace(e, @"(https?://[^\s<]+)", "<a href=\"$1\" target=\"_blank\" rel=\"noopener\">$1</a>");
+        return new Microsoft.AspNetCore.Html.HtmlString(e.Replace("\n", "<br />"));
+    }
 }
 
-<div class="container mt-4">
-    <div class="row">
-        <!-- Sol Tarafta Hoş Geldin ve Açıklamalar -->
-        <div class="col-lg-8">
-            <div class="card shadow-lg border-0">
-                <div class="card-body">
-                    <h2 class="text-primary fw-bold">Hoş Geldiniz,</h2>
-                    <p class="text-muted">
-                        Özem MRP'ye hoş geldiniz.
-                    </p>
-                    <hr />
+<div class="ym">
+    <div class="ym-ust">
+        <div>
+            <h1>@selam, @ilkAd</h1>
+            <p>@DateTime.Today.ToString("d MMMM yyyy, dddd", tr)@(string.IsNullOrEmpty(Model.Unvan) ? "" : " · " + Model.Unvan)</p>
+        </div>
+        <div class="ym-ust-sag">
+            @if (Model.IzinAcik) { <a class="ym-btn" asp-controller="LeaveRequest" asp-action="Create"><i class="fe fe-calendar"></i> İzin talebi</a> }
+            @if (Model.MasrafAcik) { <a class="ym-btn ym-btn-ana" asp-controller="ExpenseReport" asp-action="HizliEkle"><i class="fe fe-plus"></i> Masraf ekle</a> }
+            <button id="installPwaBtn" class="ym-btn" type="button" style="display:none"><i class="fe fe-download"></i> Masaüstüne kaydet</button>
+        </div>
+    </div>
 
-                    <div class="row">
-                        <div class="col-md-6">
-                            <div class="card shadow-sm border-0">
-                                <div class="card-body text-center">
-                                    <i class="fa fa-file-invoice-dollar fa-2x text-success mb-2"></i>
-                                    <h5 class="fw-bold">Bu Ayki Masraf Raporu</h5>
-                                    <p class="text-muted"><span id="totalExpense">@ViewBag.TotalExpense ₺</span></p>
-                                </div>
+    @* Önemli duyurular en üstte *@
+    @foreach (var d in Model.Duyurular.Where(d => d.Onemli))
+    {
+        <div class="ym-duyuru-onemli">
+            <i class="fe fe-alert-circle"></i>
+            <div><b>@d.Baslik</b>@if (!string.IsNullOrWhiteSpace(d.Icerik)) { <div class="ym-duyuru-metin">@Metin(d.Icerik)</div> }</div>
+        </div>
+    }
+
+    <div class="ym-ana-izgara">
+        <!-- SOL -->
+        <div class="ym-izgara" style="align-content:start">
+            <!-- Bekleyen işler -->
+            <section class="ym-kart">
+                <div class="ym-kart-baslik"><h2>Bekleyen işlerim</h2>@if (Model.BekleyenIsler.Count > 0) { <span class="ym-sag sm-rozet">@Model.BekleyenIsler.Count</span> }</div>
+                @if (Model.BekleyenIsler.Count == 0)
+                {
+                    <div class="ym-bos" style="padding:1.5rem"><i class="fe fe-check-circle" style="color:var(--ym-basari); opacity:1"></i>Bekleyen bir işiniz yok.</div>
+                }
+                else
+                {
+                    <ul class="ym-satir-liste">
+                        @foreach (var i in Model.BekleyenIsler)
+                        {
+                            <li>
+                                <a class="ym-is" href="@i.Adres">
+                                    <span class="ym-kasa-ikon @(i.Oncelik == 2 ? "ym-ikon-acil" : i.Oncelik == 1 ? "ym-ikon-uyari" : "")"><i class="fe @i.Ikon"></i></span>
+                                    <span style="min-width:0">
+                                        <span class="ym-kisi-ad" style="display:block">@i.Metin</span>
+                                        @if (i.Alt != null) { <span class="ym-kisi-alt" style="@(i.Oncelik == 2 ? "color:var(--ym-tehlike)" : "")">@i.Alt</span> }
+                                    </span>
+                                    <i class="fe fe-chevron-right ym-soluk" style="margin-left:auto"></i>
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+
+            @if (Model.MasrafAcik)
+            {
+                <!-- Bu ayki masraf -->
+                <section class="ym-kart">
+                    <div class="ym-kart-baslik"><h2>@DateTime.Today.ToString("MMMM", tr) masrafım</h2>
+                        <a class="ym-sag ym-btn ym-btn-kucuk ym-btn-sade" asp-controller="ExpenseReport" asp-action="MonthlyReports">Raporlarım <i class="fe fe-arrow-right"></i></a></div>
+                    <div class="ym-kart-ic" style="display:flex; gap:1.5rem; align-items:flex-end; flex-wrap:wrap">
+                        <div>
+                            <div class="ym-kpi-deger" style="font-size:1.9rem">@Model.BuAyMasraf.ToString("N2", tr) ₺</div>
+                            <div class="ym-kpi-alt">
+                                @Model.BuAyKalem kalem
+                                @if (degisim.HasValue) { <text> · geçen ay @Model.GecenAyMasraf.ToString("N0", tr) ₺ (</text><span class="@(degisim > 0 ? "ym-artis" : "ym-azalis")">@(degisim > 0 ? "+" : "")@degisim.Value.ToString("N0", tr)%</span><text>)</text> }
                             </div>
                         </div>
-
-                        <div class="col-md-6">
-                            <div class="card shadow-sm border-0">
-                                <div class="card-body text-center">
-                                    <i class="fa fa-calendar-check fa-2x text-warning mb-2"></i>
-                                    <h5 class="fw-bold">Kalan Yıllık İzin</h5>
-                                    <p class="text-muted"><span id="remainingLeave">14 Gün</span></p>
-                                </div>
-                            </div>
-                        </div>
+                        <a class="ym-btn ym-btn-ana" style="margin-left:auto" asp-controller="ExpenseReport" asp-action="HizliEkle"><i class="fe fe-plus"></i> Masraf ekle</a>
                     </div>
+                    @if (Model.SonMasraflar.Count > 0)
+                    {
+                        <ul class="ym-satir-liste" style="border-top:1px solid var(--ym-cizgi)">
+                            @foreach (var e in Model.SonMasraflar)
+                            {
+                                <li>
+                                    <span class="ym-cip">@e.Category</span>
+                                    <span class="ym-kisi-alt" style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">@e.Description</span>
+                                    <span class="ym-sag" style="white-space:nowrap"><b>@e.Amount.ToString("N2", tr) ₺</b><span class="ym-kisi-alt" style="display:block">@e.Date.ToString("d MMM", tr)</span></span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+            }
 
-                    <button id="installPwaBtn" class="btn btn-outline-dark mt-4">
-                        <i class="fe fe-download"></i> Masaüstüne Kaydet
-                    </button>
-                </div>
-            </div>
+            <!-- Duyurular -->
+            <section class="ym-kart">
+                <div class="ym-kart-baslik"><h2>Duyurular</h2></div>
+                @if (Model.Duyurular.Count == 0)
+                {
+                    <div class="ym-bos" style="padding:1.5rem"><i class="fe fe-volume-2"></i>Şu an duyuru yok.</div>
+                }
+                else
+                {
+                    <ul class="ym-satir-liste">
+                        @foreach (var d in Model.Duyurular)
+                        {
+                            <li style="display:block">
+                                <div style="display:flex; gap:.6rem; align-items:baseline">
+                                    <span class="ym-kisi-ad">@(d.Onemli ? "❗ " : "")@d.Baslik</span>
+                                    <span class="ym-sag ym-kisi-alt" style="white-space:nowrap">@d.YayinBaslangic.ToString("d MMM", tr)</span>
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(d.Icerik)) { <div class="ym-duyuru-metin ym-soluk">@Metin(d.Icerik)</div> }
+                                @if (d.OlusturanAd != null) { <div class="ym-kisi-alt" style="margin-top:.2rem">— @d.OlusturanAd</div> }
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
         </div>
 
-        <!-- Sağ Tarafta Hızlı Linkler ve Duyurular -->
-        <div class="col-lg-4">
-            <div class="card shadow-lg border-0">
-                <div class="card-header text-white">
-                    <h5 class="mb-0">Hızlı Erişim</h5>
-                </div>
-                <div class="card-body">
-                    <ul class="list-group list-group-flush">
-                        <li class="list-group-item">
-                            <a class="text-decoration-none" asp-area="" asp-controller="ExpenseReport" asp-action="MonthlyReports">
-                                <i class="fa fa-receipt text-success"></i> Masraf Raporlarım
-                            </a>
-                        </li>
-                        <li class="list-group-item">
-                            <a class="text-decoration-none" href="#">
-                                <i class="fa fa-calendar-day text-primary"></i> İzin Taleplerim
-                            </a>
-                        </li>
-                        <li class="list-group-item">
-                            <a class="text-decoration-none" href="#">
-                                <i class="fa fa-bullhorn text-warning"></i> Şirket Duyuruları
-                            </a>
-                        </li>
-                        <li class="list-group-item">
-                            <a class="text-decoration-none" asp-area="" asp-controller="Account" asp-action="Profile">
-                                <i class="fa fa-user-edit text-danger"></i> Profilimi Düzenle
-                            </a>
-                        </li>
+        <!-- SAĞ -->
+        <div class="ym-izgara" style="align-content:start">
+            @if (Model.IzinAcik)
+            {
+                <section class="ym-kart">
+                    <div class="ym-kart-baslik"><h2>İzin</h2>
+                        <a class="ym-sag ym-btn ym-btn-kucuk ym-btn-sade" asp-controller="LeaveRequest" asp-action="MyLeaves">İzinlerim <i class="fe fe-arrow-right"></i></a></div>
+                    <div class="ym-kart-ic">
+                        @if (b != null && b.HasRecord)
+                        {
+                            var kullanildi = b.Entitlement == 0 ? 0 : Math.Min(100, (int)Math.Round((b.UsedDays + b.PendingDays) * 100.0 / b.Entitlement));
+                            <div style="display:flex; align-items:baseline; gap:.5rem">
+                                <span class="ym-kpi-deger" style="font-size:2rem">@b.RemainingDays</span><span class="ym-soluk">gün kaldı</span>
+                            </div>
+                            <div class="ym-ilerleme" title="@b.UsedDays gün kullanıldı, @b.PendingDays gün onayda"><div style="width:@(kullanildi)%"></div></div>
+                            <div class="ym-kisi-alt">@b.Year hakkı @b.Entitlement gün · kullanılan @b.UsedDays@(b.PendingDays > 0 ? $" · onayda {b.PendingDays}" : "")</div>
+                        }
+                        else
+                        {
+                            <div class="ym-soluk" style="font-size:.85rem">@DateTime.Today.Year izin hakkınız henüz tanımlanmadı (İK).</div>
+                        }
+
+                        @if (Model.YaklasanIzinlerim.Count > 0)
+                        {
+                            <div class="ym-etiket-kucuk" style="margin:1rem 0 .3rem">Yaklaşan izinlerim</div>
+                            @foreach (var l in Model.YaklasanIzinlerim)
+                            {
+                                <div class="ym-izin-satir"><b>@l.StartDate.ToString("d MMM", tr) – @l.EndDate.ToString("d MMM", tr)</b><span class="ym-soluk">@l.LeaveType?.Name · @l.TotalDays gün</span></div>
+                            }
+                        }
+
+                        <div class="ym-etiket-kucuk" style="margin:1rem 0 .3rem">Bu hafta ekipten izinde</div>
+                        @if (Model.EkiptenIzinliler.Count == 0)
+                        {
+                            <div class="ym-soluk" style="font-size:.84rem">Kimse yok.</div>
+                        }
+                        else
+                        {
+                            @foreach (var e in Model.EkiptenIzinliler)
+                            {
+                                <div class="ym-izin-satir"><b>@e.Ad</b><span class="ym-soluk">@e.Bas.ToString("d MMM", tr)@(e.Bit.Date != e.Bas.Date ? " – " + e.Bit.ToString("d MMM", tr) : "")</span></div>
+                            }
+                        }
+                    </div>
+                </section>
+            }
+
+            <section class="ym-kart">
+                <div class="ym-kart-baslik"><h2>Zimmetimdeki cihazlar</h2></div>
+                @if (Model.Zimmetlerim.Count == 0)
+                {
+                    <div class="ym-bos" style="padding:1.25rem"><i class="fe fe-monitor"></i>Üzerinize zimmetli cihaz yok.</div>
+                }
+                else
+                {
+                    <ul class="ym-satir-liste">
+                        @foreach (var (c, t) in Model.Zimmetlerim)
+                        {
+                            <li>
+                                <div style="min-width:0">
+                                    <div class="ym-kisi-ad">@($"{c.Brand} {c.Model}".Trim())</div>
+                                    <div class="ym-kisi-alt">@c.Category@(c.SerialNumber != null ? " · SN " + c.SerialNumber : "")</div>
+                                </div>
+                                <span class="ym-sag ym-kisi-alt" style="white-space:nowrap">@t.ToLocalTime().ToString("d MMM yyyy", tr)</span>
+                            </li>
+                        }
                     </ul>
-                </div>
-            </div>
+                    <div class="ym-kisi-alt" style="padding:.6rem 1.25rem; border-top:1px solid var(--ym-cizgi)">Bir sorun varsa IT'ye bildirin.</div>
+                }
+            </section>
+
+            <section class="ym-kart">
+                <div class="ym-kart-baslik"><h2>Kısayollar</h2></div>
+                <div class="ym-kart-ic">@await Component.InvokeAsync("Module")</div>
+            </section>
         </div>
     </div>
 </div>
 
 <script>
-    // PWA Yükleme Butonu
-    let deferredPrompt;
-    const installBtn = document.getElementById("installPwaBtn");
-    installBtn.style.display = "none";
-
-    window.addEventListener("beforeinstallprompt", (event) => {
-        event.preventDefault();
-        deferredPrompt = event;
-        installBtn.style.display = "block";
-    });
-
-    installBtn.addEventListener("click", () => {
-        if (deferredPrompt) {
-            deferredPrompt.prompt();
-            deferredPrompt.userChoice.then((choiceResult) => {
-                if (choiceResult.outcome === "accepted") {
-                    console.log("PWA başarıyla eklendi!");
-                } else {
-                    console.log("PWA ekleme iptal edildi.");
-                }
-                deferredPrompt = null;
-            });
-        }
-    });
-
-    document.addEventListener("DOMContentLoaded", function () {
-         fetch('/Home/GetTotalExpense')
-             .then(response => response.json())
-             .then(data => {
-                 document.getElementById('totalExpense').innerText = `₺${data.totalAmount.toFixed(2)}`;
-             })
-             .catch(error => console.error('Masraf yüklenirken hata oluştu:', error));
-     });
-
-    document.getElementById('remainingLeave').innerText = '... Gün'; 
+    // PWA kurulum düğmesi
+    (function () {
+        let istem;
+        const btn = document.getElementById('installPwaBtn');
+        window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); istem = e; btn.style.display = ''; });
+        btn.addEventListener('click', function () {
+            if (!istem) return;
+            istem.prompt();
+            istem.userChoice.finally(function () { istem = null; btn.style.display = 'none'; });
+        });
+    })();
 </script>

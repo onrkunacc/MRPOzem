@@ -1,0 +1,112 @@
+@model IkEgitimDetayVm
+@{
+    var t = Model.Egitim;
+    ViewData["Title"] = t.Title;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var tr = new System.Globalization.CultureInfo("tr-TR");
+    var yy = t.Tur == EgitimTurleri.YuzYuze;
+    var toplam = Model.Katilimcilar.Count;
+    var yuzde = toplam == 0 ? 0 : (int)Math.Round(Model.Tamamlayan * 100.0 / toplam);
+}
+<div class="ym">
+    <a class="ym-geri" asp-action="List"><i class="fe fe-arrow-left"></i> Eğitimler</a>
+    <div class="ym-ust">
+        <div>
+            <h1>@t.Title</h1>
+            <p><i class="fe @EgitimTurleri.Ikon(t.Tur)"></i> @EgitimTurleri.Ad(t.Tur) · @t.TrainingDate.ToString(yy ? "d MMMM yyyy, HH:mm" : "d MMMM yyyy", tr)
+               @if (t.SonTarih.HasValue) { <text> · son tarih @t.SonTarih.Value.ToString("d MMMM", tr)</text> }
+               · @if (t.IsPublished) { <span class="ym-durum ym-durum-ok">Yayında</span> } else { <span class="ym-durum ym-durum-pasif">Taslak</span> }</p>
+        </div>
+        <div class="ym-ust-sag">
+            <form asp-action="TogglePublish" asp-route-id="@t.Id" method="post"><button class="ym-btn" type="submit">@(t.IsPublished ? "Yayından kaldır" : "Yayına al")</button></form>
+            <a class="ym-btn" asp-action="Excel" asp-route-id="@t.Id"><i class="fe fe-download"></i> Excel</a>
+            <a class="ym-btn ym-btn-ana" asp-action="Edit" asp-route-id="@t.Id"><i class="fe fe-edit-2"></i> Düzenle</a>
+        </div>
+    </div>
+
+    @if (TempData["Success"] is string ok) { <div class="ym-bildirim"><i class="fe fe-check-circle"></i><span>@ok</span></div> }
+    @if (TempData["Error"] is string hata) { <div class="ym-bildirim ym-bildirim-hata"><i class="fe fe-alert-circle"></i><span>@hata</span></div> }
+
+    <div class="ym-izgara ym-izgara-4" style="margin-bottom:1rem">
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Atanan</div><div class="ym-kpi-deger">@toplam</div><div class="ym-kpi-alt">kişi</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">@(yy ? "Katılan" : t.Tur == EgitimTurleri.Dokuman ? "Okuyan" : "Tamamlayan")</div><div class="ym-kpi-deger">@Model.Tamamlayan</div><div class="ym-kpi-alt">%@yuzde</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Geciken</div><div class="ym-kpi-deger" style="@(Model.Geciken > 0 ? "color:var(--ym-tehlike)" : "")">@Model.Geciken</div><div class="ym-kpi-alt">@(t.SonTarih.HasValue ? "son tarih geçti" : "son tarih yok")</div></div>
+        <div class="ym-kart ym-kpi">
+            @if (yy)
+            {
+                <div class="ym-kpi-ad">Yer</div><div style="font-weight:700; margin-top:.3rem">@t.Yer</div>
+                <div class="ym-kpi-alt">@(t.Egitmen != null ? "Eğitmen: " + t.Egitmen : "")@(t.SureDakika.HasValue ? $" · {t.SureDakika} dk" : "")</div>
+            }
+            else if (t.Tur == EgitimTurleri.Dokuman)
+            {
+                <div class="ym-kpi-ad">Doküman</div>
+                <div style="margin-top:.4rem"><a class="ym-btn ym-btn-kucuk" asp-action="Dosya" asp-route-id="@t.Id" target="_blank"><i class="fe fe-file-text"></i> @(t.DosyaAdi ?? "Aç")</a></div>
+            }
+            else
+            {
+                <div class="ym-kpi-ad">Test</div><div class="ym-kpi-deger">@Model.SoruSayisi</div>
+                <div class="ym-kpi-alt">soru · <a href="@t.Link" target="_blank" rel="noopener">eğitim linki</a></div>
+            }
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(t.Description)) { <div class="ym-kart ym-kart-ic" style="margin-bottom:1rem; white-space:pre-line">@t.Description</div> }
+
+    <form asp-action="Yoklama" asp-route-id="@t.Id" method="post" class="ym-kart">
+        <div class="ym-kart-baslik">
+            <h2>@(yy ? "Yoklama" : "Katılım")</h2>
+            @if (yy) { <span class="ym-sag ym-soluk" style="font-size:.8rem">Eğitimden sonra kimin katıldığını işaretleyip kaydedin.</span> }
+        </div>
+        @if (toplam == 0)
+        {
+            <div class="ym-bos"><i class="fe fe-users"></i>Bu eğitime henüz kimse atanmadı. <a asp-action="Edit" asp-route-id="@t.Id">Kişi seçin</a>.</div>
+        }
+        else
+        {
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo">
+                    <thead><tr><th>Kişi</th><th>Durum</th><th>@(yy ? "İşaretleyen" : "Tarih")</th>@if (Model.SoruSayisi > 0) { <th>Test</th> }@if (yy) { <th style="text-align:right">Yoklama</th> }</tr></thead>
+                    <tbody>
+                        @foreach (var k in Model.Katilimcilar)
+                        {
+                            <tr>
+                                <td><div class="ym-kisi-ad">@k.Ad</div><div class="ym-kisi-alt">@string.Join(" · ", new[] { k.Unvan, k.Departman }.Where(x => !string.IsNullOrWhiteSpace(x)))</div></td>
+                                <td><span class="ym-durum @EgitimMetin.Sinif(k.Durum, k.Gecikti)">@EgitimMetin.Durum(k.Durum, t.Tur)@(k.Gecikti ? " · gecikti" : "")</span></td>
+                                <td class="ym-soluk" style="font-size:.82rem">
+                                    @if (yy) { @k.YoklamaIsaretleyen }
+                                    else if (k.TamamlanmaUtc.HasValue) { @k.TamamlanmaUtc.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm") }
+                                    else if (k.KatilimUtc.HasValue) { <text>Başladı @k.KatilimUtc.Value.ToLocalTime().ToString("dd.MM.yyyy")</text> }
+                                </td>
+                                @if (Model.SoruSayisi > 0)
+                                {
+                                    <td>@if (k.Toplam.HasValue) { <b>@k.Dogru/@k.Toplam</b> } else { <span class="ym-soluk">—</span> }</td>
+                                }
+                                @if (yy)
+                                {
+                                    <td style="text-align:right; white-space:nowrap">
+                                        <div class="ym-yoklama">
+                                            <label><input type="radio" name="y[@k.UserId]" value="1" checked="@(k.Yoklama == true)" /><span>Katıldı</span></label>
+                                            <label><input type="radio" name="y[@k.UserId]" value="0" checked="@(k.Yoklama == false)" /><span>Katılmadı</span></label>
+                                            <label><input type="radio" name="y[@k.UserId]" value="" checked="@(k.Yoklama == null)" /><span>—</span></label>
+                                        </div>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (yy)
+            {
+                <div class="ym-yapiskan-alt">
+                    <button type="button" class="ym-btn ym-btn-kucuk" onclick="document.querySelectorAll('.ym-yoklama input[value=&quot;1&quot;]').forEach(function(r){r.checked=true})">Hepsi katıldı</button>
+                    <div class="ym-sag"><button class="ym-btn ym-btn-ana" type="submit"><i class="fe fe-check"></i> Yoklamayı kaydet</button></div>
+                </div>
+            }
+        }
+    </form>
+
+    <form asp-action="Delete" asp-route-id="@t.Id" method="post" style="margin-top:1rem" onsubmit="return confirm('Eğitim, katılım kayıtları ve test cevaplarıyla birlikte silinsin mi?');">
+        <button class="ym-btn ym-btn-sade ym-btn-tehlike ym-btn-kucuk" type="submit"><i class="fe fe-trash-2"></i> Eğitimi sil</button>
+    </form>
+</div>

@@ -999,6 +999,54 @@ namespace CRMOzem.DataAccess.Migrations
                     b.ToTable("DocumentCategories");
                 });
 
+            modelBuilder.Entity("CRMOzem.Core.Models.Duyuru", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Baslik")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("HedefRol")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Icerik")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("OlusturanAd")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("OlusturanUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("OlusturmaUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Onemli")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("YayinBaslangic")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("YayinBitis")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("YayinBaslangic", "YayinBitis");
+
+                    b.ToTable("Duyurular", "ozem");
+                });
+
             modelBuilder.Entity("CRMOzem.Core.Models.EkGider", b =>
                 {
                     b.Property<int>("Id")
@@ -2593,6 +2641,18 @@ namespace CRMOzem.DataAccess.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("DosyaAdi")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("DosyaKey")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<string>("Egitmen")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<bool>("IsPublished")
                         .HasColumnType("bit");
 
@@ -2601,6 +2661,12 @@ namespace CRMOzem.DataAccess.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<DateTime?>("SonTarih")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("SureDakika")
+                        .HasColumnType("int");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -2608,6 +2674,17 @@ namespace CRMOzem.DataAccess.Migrations
 
                     b.Property<DateTime>("TrainingDate")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("Tur")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Online");
+
+                    b.Property<string>("Yer")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.HasKey("Id");
 
@@ -2667,6 +2744,13 @@ namespace CRMOzem.DataAccess.Migrations
                     b.Property<string>("UserId")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("YoklamaIsaretleyen")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<bool?>("YoklamaKatildi")
+                        .HasColumnType("bit");
 
                     b.HasKey("Id");
 

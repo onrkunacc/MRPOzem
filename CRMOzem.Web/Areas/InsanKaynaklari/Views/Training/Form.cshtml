@@ -1,0 +1,224 @@
+@model IkEgitimFormVm
+@{
+    ViewData["Title"] = Model.Id == null ? "Yeni Eğitim" : Model.Baslik;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var secili = Model.AtananIdler.ToHashSet();
+    var gruplar = Model.Kisiler.GroupBy(k => string.IsNullOrWhiteSpace(k.Departman) ? "Departmanı girilmemiş" : k.Departman!).OrderBy(g => g.Key == "Departmanı girilmemiş").ThenBy(g => g.Key);
+}
+<div class="ym" style="max-width:1000px">
+    <a class="ym-geri" asp-action="@(Model.Id == null ? "List" : "Detay")" asp-route-id="@Model.Id"><i class="fe fe-arrow-left"></i> @(Model.Id == null ? "Eğitimler" : "Eğitim")</a>
+    <div class="ym-ust"><div><h1>@(Model.Id == null ? "Yeni Eğitim" : "Eğitimi Düzenle")</h1></div></div>
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div asp-validation-summary="All" class="ym-bildirim ym-bildirim-hata"></div>
+    }
+
+    <form asp-action="Kaydet" method="post" enctype="multipart/form-data" id="egitimForm">
+        <input type="hidden" asp-for="Id" />
+
+        <!-- TÜR -->
+        <div class="ym-tur-sec">
+            @foreach (var (tur, ad, alt) in new[] { ("Online", "Online eğitim", "Video, Teams, sunum linki + isteğe bağlı test"), ("Dokuman", "Doküman okuma", "PDF yüklenir, çalışan \"okudum, anladım\" der"), ("YuzYuze", "Yüz yüze", "Yer, saat, eğitmen; yoklamayı siz işaretlersiniz") })
+            {
+                <label class="ym-tur-kart @(Model.Tur == tur ? "secili" : "")">
+                    <input type="radio" name="Tur" value="@tur" checked="@(Model.Tur == tur)" />
+                    <i class="fe @EgitimTurleri.Ikon(tur)"></i>
+                    <span><b>@ad</b><small>@alt</small></span>
+                </label>
+            }
+        </div>
+
+        <div class="ym-kart" style="margin-top:1rem">
+            <div class="ym-kart-baslik"><h2>Eğitim</h2></div>
+            <div class="ym-kart-ic">
+                <div class="ym-alan"><label asp-for="Baslik">Başlık *</label><input asp-for="Baslik" class="ym-girdi" placeholder="KVKK Farkındalık, Yangın Tatbikatı, Alinity i Kullanıcı Eğitimi…" /></div>
+                <div class="ym-alan"><label asp-for="Aciklama">Açıklama</label><textarea asp-for="Aciklama" class="ym-girdi" rows="2"></textarea></div>
+                <div class="ym-izgara ym-izgara-2" style="gap:0 1rem">
+                    <div class="ym-alan"><label asp-for="Tarih" data-tur-etiket>Tarih ve saat *</label><input asp-for="Tarih" class="ym-girdi" type="datetime-local" value="@Model.Tarih.ToString("yyyy-MM-ddTHH:mm")" /></div>
+                    <div class="ym-alan"><label asp-for="SonTarih">Son tamamlama tarihi</label><input asp-for="SonTarih" class="ym-girdi" type="date" value="@Model.SonTarih?.ToString("yyyy-MM-dd")" />
+                        <div class="ym-ipucu">Geçerse çalışan "gecikti" görünür.</div></div>
+                </div>
+
+                <!-- Online -->
+                <div data-tur="Online">
+                    <div class="ym-alan"><label asp-for="Link">Eğitim adresi *</label><input asp-for="Link" class="ym-girdi" type="url" placeholder="https://…" /></div>
+                </div>
+
+                <!-- Doküman -->
+                <div data-tur="Dokuman">
+                    <div class="ym-alan">
+                        <label asp-for="Dosya">Doküman (PDF, en fazla 25 MB) @(Model.MevcutDosyaAdi == null ? "*" : "")</label>
+                        <input asp-for="Dosya" class="ym-girdi" type="file" accept="application/pdf,.pdf" />
+                        @if (Model.MevcutDosyaAdi != null)
+                        {
+                            <div class="ym-ipucu">Mevcut: <a asp-action="Dosya" asp-route-id="@Model.Id" target="_blank">@Model.MevcutDosyaAdi</a> — yeni dosya seçerseniz değişir.</div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Yüz yüze -->
+                <div data-tur="YuzYuze">
+                    <div class="ym-izgara ym-izgara-3" style="gap:0 1rem">
+                        <div class="ym-alan"><label asp-for="Yer">Yer *</label><input asp-for="Yer" class="ym-girdi" placeholder="Merkez ofis toplantı salonu" /></div>
+                        <div class="ym-alan"><label asp-for="Egitmen">Eğitmen</label><input asp-for="Egitmen" class="ym-girdi" /></div>
+                        <div class="ym-alan"><label asp-for="SureDakika">Süre (dakika)</label><input asp-for="SureDakika" class="ym-girdi" type="number" min="0" step="15" /></div>
+                    </div>
+                </div>
+
+                <label class="ym-secim" style="padding-left:0"><input type="checkbox" asp-for="Yayinda" /><span><span class="ym-secim-ad">Yayında</span><span class="ym-secim-alt">İşaretsizse taslak kalır, çalışanlar görmez.</span></span></label>
+            </div>
+        </div>
+
+        <!-- TEST (online) -->
+        <div class="ym-kart" style="margin-top:1rem" data-tur="Online">
+            <div class="ym-kart-baslik"><h2>Test (isteğe bağlı)</h2>
+                @if (!Model.SorularKilitli) { <button type="button" class="ym-sag ym-btn ym-btn-kucuk" id="soruEkle"><i class="fe fe-plus"></i> Soru ekle</button> }</div>
+            <div class="ym-kart-ic" id="sorular">
+                @if (Model.SorularKilitli)
+                {
+                    <div class="ym-bildirim ym-bildirim-bilgi"><i class="fe fe-lock"></i><span>Test çözülmeye başlandı; sorular artık değiştirilemez (@Model.Sorular.Count soru).</span></div>
+                }
+                @for (int i = 0; i < Model.Sorular.Count; i++)
+                {
+                    var s = Model.Sorular[i];
+                    <div class="ym-soru" data-soru>
+                        <div style="display:flex; gap:.5rem; align-items:center; margin-bottom:.4rem">
+                            <span class="ym-etiket-kucuk" data-no>Soru @(i + 1)</span>
+                            @if (!Model.SorularKilitli) { <button type="button" class="ym-ikon-btn" data-sil title="Soruyu sil" style="margin-left:auto"><i class="fe fe-trash-2"></i></button> }
+                        </div>
+                        <input class="ym-girdi" name="Sorular[@i].Metin" value="@s.Metin" placeholder="Soru" disabled="@Model.SorularKilitli" style="margin-bottom:.4rem" />
+                        <div class="ym-izgara ym-izgara-2" style="gap:.4rem .75rem">
+                            @foreach (var h in new[] { "A", "B", "C", "D" })
+                            {
+                                var deger = h == "A" ? s.A : h == "B" ? s.B : h == "C" ? s.C : s.D;
+                                <label class="ym-sik">
+                                    <input type="radio" name="Sorular[@i].Dogru" value="@h" checked="@(s.Dogru == h)" disabled="@Model.SorularKilitli" title="Doğru cevap" />
+                                    <b>@h</b>
+                                    <input class="ym-girdi" name="Sorular[@i].@h" value="@deger" placeholder="@h şıkkı" disabled="@Model.SorularKilitli" />
+                                </label>
+                            }
+                        </div>
+                    </div>
+                }
+                <div class="ym-ipucu" id="soruIpucu" @(Model.Sorular.Count > 0 ? "hidden" : "")>Soru eklemezseniz çalışan eğitimi "Tamamladım" ile bitirir. Doğru şıkkı soldaki daireyle işaretleyin.</div>
+            </div>
+        </div>
+
+        <!-- ATAMA -->
+        <div class="ym-kart" style="margin-top:1rem">
+            <div class="ym-kart-baslik" style="flex-wrap:wrap">
+                <h2>Kimler alacak?</h2>
+                <span class="ym-cip" id="atananSayi">@secili.Count kişi</span>
+                <div class="ym-sag" style="display:flex; gap:.4rem">
+                    <button type="button" class="ym-btn ym-btn-kucuk" id="tumunuSec">Herkes</button>
+                    <button type="button" class="ym-btn ym-btn-kucuk ym-btn-sade" id="temizle">Temizle</button>
+                </div>
+            </div>
+            <div class="ym-kart-ic">
+                <input class="ym-girdi" type="search" id="kisiAra" placeholder="Kişi, unvan ya da departman ara…" style="margin-bottom:.75rem" />
+                @foreach (var g in gruplar)
+                {
+                    <section class="ym-dep" data-dep>
+                        <label class="ym-dep-bas"><input type="checkbox" class="dep-kutu" /> <b>@g.Key</b> <span class="ym-soluk">(@g.Count())</span></label>
+                        <div class="ym-rol-izgara">
+                            @foreach (var k in g)
+                            {
+                                <label class="ym-secim" data-kisi>
+                                    <input type="checkbox" name="AtananIdler" value="@k.Id" checked="@secili.Contains(k.Id)" class="kisi-kutu" />
+                                    <span><span class="ym-secim-ad">@k.Ad</span>@if (!string.IsNullOrEmpty(k.Unvan)) { <span class="ym-secim-alt">@k.Unvan</span> }</span>
+                                </label>
+                            }
+                        </div>
+                    </section>
+                }
+            </div>
+        </div>
+
+        <div class="ym-kart ym-yapiskan-alt" style="margin-top:1rem; border-radius:var(--ym-r)">
+            <div class="ym-sag">
+                <a class="ym-btn" asp-action="List">Vazgeç</a>
+                <button type="submit" class="ym-btn ym-btn-ana" id="kaydet"><i class="fe fe-check"></i> Kaydet</button>
+            </div>
+        </div>
+    </form>
+
+    <template id="soruSablon">
+        <div class="ym-soru" data-soru>
+            <div style="display:flex; gap:.5rem; align-items:center; margin-bottom:.4rem">
+                <span class="ym-etiket-kucuk" data-no>Soru</span>
+                <button type="button" class="ym-ikon-btn" data-sil title="Soruyu sil" style="margin-left:auto"><i class="fe fe-trash-2"></i></button>
+            </div>
+            <input class="ym-girdi" data-ad="Metin" placeholder="Soru" style="margin-bottom:.4rem" />
+            <div class="ym-izgara ym-izgara-2" style="gap:.4rem .75rem">
+                <label class="ym-sik"><input type="radio" data-ad="Dogru" value="A" checked title="Doğru cevap" /><b>A</b><input class="ym-girdi" data-ad="A" placeholder="A şıkkı" /></label>
+                <label class="ym-sik"><input type="radio" data-ad="Dogru" value="B" title="Doğru cevap" /><b>B</b><input class="ym-girdi" data-ad="B" placeholder="B şıkkı" /></label>
+                <label class="ym-sik"><input type="radio" data-ad="Dogru" value="C" title="Doğru cevap" /><b>C</b><input class="ym-girdi" data-ad="C" placeholder="C şıkkı" /></label>
+                <label class="ym-sik"><input type="radio" data-ad="Dogru" value="D" title="Doğru cevap" /><b>D</b><input class="ym-girdi" data-ad="D" placeholder="D şıkkı" /></label>
+            </div>
+        </div>
+    </template>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    var form = document.getElementById('egitimForm');
+    // Tür değişince ilgili alanlar
+    function turGoster() {
+        var tur = form.querySelector('input[name="Tur"]:checked').value;
+        document.querySelectorAll('[data-tur]').forEach(function (e) { e.hidden = e.dataset.tur !== tur; });
+        document.querySelectorAll('.ym-tur-kart').forEach(function (k) { k.classList.toggle('secili', k.querySelector('input').checked); });
+        var et = document.querySelector('[data-tur-etiket]');
+        et.textContent = tur === 'YuzYuze' ? 'Eğitim tarihi ve saati *' : tur === 'Dokuman' ? 'Yayın tarihi *' : 'Tarih *';
+    }
+    form.querySelectorAll('input[name="Tur"]').forEach(function (r) { r.addEventListener('change', turGoster); });
+    turGoster();
+
+    // Sorular
+    var kap = document.getElementById('sorular');
+    function numarala() {
+        kap.querySelectorAll('[data-soru]').forEach(function (s, i) {
+            s.querySelector('[data-no]').textContent = 'Soru ' + (i + 1);
+            s.querySelectorAll('[data-ad]').forEach(function (e) { e.name = 'Sorular[' + i + '].' + e.dataset.ad; });
+            s.querySelectorAll('input[name^="Sorular["]').forEach(function (e) { e.name = e.name.replace(/Sorular\[\d+\]/, 'Sorular[' + i + ']'); });
+        });
+        var ip = document.getElementById('soruIpucu'); if (ip) ip.hidden = kap.querySelectorAll('[data-soru]').length > 0;
+    }
+    var ekle = document.getElementById('soruEkle');
+    if (ekle) ekle.addEventListener('click', function () {
+        var d = document.getElementById('soruSablon').content.cloneNode(true);
+        kap.appendChild(d); numarala();
+        var son = kap.querySelectorAll('[data-soru]'); son[son.length - 1].querySelector('input').focus();
+    });
+    kap.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-sil]'); if (!b) return;
+        b.closest('[data-soru]').remove(); numarala();
+    });
+
+    // Atama
+    function say() {
+        document.getElementById('atananSayi').textContent = document.querySelectorAll('.kisi-kutu:checked').length + ' kişi';
+        document.querySelectorAll('[data-dep]').forEach(function (d) {
+            var k = d.querySelectorAll('.kisi-kutu'), s = d.querySelectorAll('.kisi-kutu:checked').length, t = d.querySelector('.dep-kutu');
+            t.checked = s === k.length && k.length > 0; t.indeterminate = s > 0 && s < k.length;
+        });
+    }
+    document.querySelectorAll('.dep-kutu').forEach(function (t) {
+        t.addEventListener('change', function () { t.closest('[data-dep]').querySelectorAll('.kisi-kutu').forEach(function (k) { if (!k.closest('[data-kisi]').hidden) k.checked = t.checked; }); say(); });
+    });
+    document.querySelectorAll('.kisi-kutu').forEach(function (k) { k.addEventListener('change', say); });
+    document.getElementById('tumunuSec').addEventListener('click', function () { document.querySelectorAll('.kisi-kutu').forEach(function (k) { k.checked = true; }); say(); });
+    document.getElementById('temizle').addEventListener('click', function () { document.querySelectorAll('.kisi-kutu').forEach(function (k) { k.checked = false; }); say(); });
+    document.getElementById('kisiAra').addEventListener('input', function (e) {
+        var q = e.target.value.toLocaleLowerCase('tr-TR');
+        document.querySelectorAll('[data-dep]').forEach(function (d) {
+            var dep = d.querySelector('.ym-dep-bas').textContent.toLocaleLowerCase('tr-TR'), gor = 0;
+            d.querySelectorAll('[data-kisi]').forEach(function (k) { var ok = !q || dep.indexOf(q) >= 0 || k.textContent.toLocaleLowerCase('tr-TR').indexOf(q) >= 0; k.hidden = !ok; if (ok) gor++; });
+            d.hidden = gor === 0;
+        });
+    });
+    say();
+    form.addEventListener('submit', function () { var b = document.getElementById('kaydet'); setTimeout(function () { b.disabled = true; }, 0); });
+})();
+</script>
+}

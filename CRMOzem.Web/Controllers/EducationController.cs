@@ -1,324 +1,202 @@
-﻿using CRMOzem.Core.Models;
-using CRMOzem.Core.ViewModels;
+﻿using CRMOzem.Core.Interfaces.Storage;
+using CRMOzem.Core.Models;
 using CRMOzem.DataAccess.Context;
+using CRMOzem.Web.Egitim;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using System.Text;
 
 namespace CRMOzem.Web.Controllers
 {
+    /// <summary>
+    /// Çalışan tarafı — Eğitimlerim. Kişiye atanmış ve yayındaki eğitimler:
+    ///   · Online  : "Eğitime git" (katılım kaydı) → test varsa test, yoksa "Tamamladım"
+    ///   · Doküman : PDF sayfada açılır → "Okudum, anladım" onayı
+    ///   · Yüz yüze: bilgi kartı + takvime ekle; katılımı İK yoklamayla işaretler
+    /// </summary>
+    [Authorize]
     public class EducationController : Controller
     {
-        private readonly ApplicationDbContext _context;
-        private readonly ILogger<EducationController> _logger;
+        private readonly ApplicationDbContext _db;
+        private readonly UserManager<ApplicationUser> _userManager;
+        private readonly IFileStorage _dosya;
 
-        public EducationController(ApplicationDbContext context, ILogger<EducationController> logger)
+        public EducationController(ApplicationDbContext db, UserManager<ApplicationUser> userManager, IFileStorage dosya)
         {
-            _context = context;
-            _logger = logger;
+            _db = db;
+            _userManager = userManager;
+            _dosya = dosya;
         }
 
-        [HttpGet]
-        public IActionResult Index()
+        public async Task<IActionResult> Index(CancellationToken ct)
         {
-            try
+            var u = await _userManager.GetUserAsync(User);
+            if (u == null) return Challenge();
+            var hepsi = await EgitimSorgu.KullaniciEgitimleriAsync(_db, u.Id, u.UserName!, ct);
+            return View(new EgitimlerimVm
             {
-                // Giriş yapan kullanıcıyı al
-                var user = _context.Users.FirstOrDefault(u => u.UserName == User.Identity!.Name);
-                if (user == null)
-                {
-                    TempData["Error"] = "Kullanıcı bilgisi alınamadı.";
-                    return View(new UserTrainingListViewModel());
-                }
-
-                var userId = user.Id;
-
-                // Kullanıcıya özel eğitimler (TrainingVisibleUsers tablosuna göre)
-                var assignedTrainingIds = _context.TrainingVisibleUsers
-                    .Where(v => v.UserId == userId)
-                    .Select(v => v.TrainingId)
-                    .ToList();
-
-                // Sadece atanmış ve yayınlanmış eğitimleri getir
-                var trainings = _context.Trainings
-                    .Where(t => assignedTrainingIds.Contains(t.Id) && t.IsPublished)
-                    .OrderByDescending(t => t.TrainingDate)
-                    .ToList();
-
-                // Kullanıcının katılım kayıtlarını al
-                var participations = _context.TrainingParticipations
-                    .Where(p => p.UserId == user.UserName)
-                    .ToList();
-
-                // ViewModel
-                var vm = new UserTrainingListViewModel
-                {
-                    Items = trainings.Select(t =>
-                    {
-                        var p = participations.FirstOrDefault(x => x.TrainingId == t.Id);
-                        return new UserTrainingListItemViewModel
-                        {
-                            Id = t.Id,
-                            Title = t.Title,
-                            TrainingDate = t.TrainingDate,
-                            Link = t.Link,
-                            IsJoined = p != null,
-                            IsCompleted = p?.IsCompleted ?? false
-                        };
-                    }).ToList()
-                };
-
-                return View(vm);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "User/Index hatası");
-                TempData["Error"] = "Eğitimler yüklenemedi.";
-                return View(new UserTrainingListViewModel());
-            }
+                Bekleyen = hepsi.Where(k => !k.Bitti)
+                    .OrderByDescending(k => k.Gecikti).ThenBy(k => k.Egitim.SonTarih ?? DateTime.MaxValue).ThenBy(k => k.Egitim.TrainingDate).ToList(),
+                Biten = hepsi.Where(k => k.Bitti).OrderByDescending(k => k.TamamlanmaUtc ?? k.Egitim.TrainingDate).ToList()
+            });
         }
-        //detaylar
-        [HttpGet]
-        public IActionResult Details(int id)
+
+        public async Task<IActionResult> Details(int id, CancellationToken ct)
         {
-            try
+            var (u, kart) = await KartAsync(id, ct);
+            if (kart == null) return NotFound();
+
+            var vm = new EgitimDetayVm { Kart = kart };
+            if (kart.Egitim.Tur == EgitimTurleri.Online)
             {
-                var user = _context.Users.FirstOrDefault(u => u.UserName == User.Identity!.Name);
-                if (user == null) return Unauthorized();
-
-                var userId = user.Id;
-
-                // Kullanıcıya atanmış mı kontrol et
-                bool hasAccess = _context.TrainingVisibleUsers
-                    .Any(v => v.TrainingId == id && v.UserId == userId);
-
-                if (!hasAccess)
-                    return Forbid(); // Erişim yetkisi yoksa 403
-
-                var t = _context.Trainings.FirstOrDefault(x => x.Id == id && x.IsPublished);
-                if (t == null) return NotFound();
-
-                var p = _context.TrainingParticipations
-                    .FirstOrDefault(x => x.TrainingId == id && x.UserId == user.UserName);
-
-                var vm = new UserTrainingDetailViewModel
-                {
-                    Id = t.Id,
-                    Title = t.Title,
-                    Description = t.Description,
-                    TrainingDate = t.TrainingDate,
-                    Link = t.Link,
-                    IsPublished = t.IsPublished,
-                    IsJoined = p != null,
-                    JoinedAt = p?.JoinedAt,
-                    IsCompleted = p?.IsCompleted ?? false,
-                    CompletedAt = p?.CompletedAt
-                };
-
-                return View(vm);
+                vm.Sorular = await _db.TrainingQuestions.AsNoTracking().Where(q => q.TrainingId == id).OrderBy(q => q.Id).ToListAsync(ct);
+                vm.Cevaplar = (await _db.TrainingAnswers.AsNoTracking().Where(a => a.TrainingId == id && a.UserId == u!.UserName).ToListAsync(ct))
+                    .GroupBy(a => a.QuestionId).ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.Id).First());
             }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "User/Details hatası");
-                TempData["Error"] = "Detay yüklenemedi.";
-                return RedirectToAction(nameof(Index));
-            }
+            return View(vm);
         }
-        [HttpGet]
-        public IActionResult Join(int id)
-        {
-            var training = _context.Trainings.FirstOrDefault(t => t.Id == id && t.IsPublished);
-            if (training == null)
-                return NotFound();
 
-            return Redirect(training.Link);
-        }
-        //eğitime katıl
-        [HttpPost]
-        [ValidateAntiForgeryToken]
+        /// <summary>Online: katılım kaydı açar ve eğitim adresine gönderir.</summary>
+        [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Join(int id, CancellationToken ct)
         {
-            try
-            {
-                var user = _context.Users.FirstOrDefault(u => u.UserName == User.Identity!.Name);
-                if (user == null) return Unauthorized();
-
-                var userId = user.Id;
-
-                // Kullanıcıya atanmış mı kontrol et
-                bool hasAccess = _context.TrainingVisibleUsers
-                    .Any(v => v.TrainingId == id && v.UserId == userId);
-
-                if (!hasAccess)
-                    return Forbid();
-
-                var t = _context.Trainings.FirstOrDefault(x => x.Id == id && x.IsPublished);
-                if (t == null) return NotFound();
-
-                var p = _context.TrainingParticipations.FirstOrDefault(x => x.TrainingId == id && x.UserId == user.UserName);
-                if (p == null)
-                {
-                    var newParticipation = new TrainingParticipation
-                    {
-                        TrainingId = id,
-                        UserId = user.UserName, // dikkat, Username olarak tutuluyor
-                        JoinedAt = DateTime.UtcNow,
-                        IsCompleted = false
-                    };
-
-                    _context.TrainingParticipations.Add(newParticipation);
-                    await _context.SaveChangesAsync(ct);
-                }
-
-                return Redirect(t.Link);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "User/Join hatası");
-                TempData["Error"] = "Eğitime katılım sırasında hata oluştu.";
-                return RedirectToAction(nameof(Index));
-            }
-        }
-        //eğitim tamamlandı.
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Complete(int id, CancellationToken ct)
-        {
-            try
-            {
-                var user = _context.Users.FirstOrDefault(u => u.UserName == User.Identity!.Name);
-                if (user == null) return Unauthorized();
-
-                var userId = user.Id;
-
-                // Kullanıcıya atanmış mı kontrol et
-                bool hasAccess = _context.TrainingVisibleUsers
-                    .Any(v => v.TrainingId == id && v.UserId == userId);
-
-                if (!hasAccess)
-                    return Forbid();
-
-                var p = _context.TrainingParticipations.FirstOrDefault(x => x.TrainingId == id && x.UserId == user.UserName);
-                if (p == null)
-                {
-                    TempData["Error"] = "Katılım bulunamadı.";
-                    return RedirectToAction(nameof(Index));
-                }
-
-                p.IsCompleted = true;
-                p.CompletedAt = DateTime.UtcNow;
-
-                _context.TrainingParticipations.Update(p);
-                await _context.SaveChangesAsync(ct);
-
-                TempData["Success"] = "Eğitim tamamlandı.";
-                return RedirectToAction(nameof(Details), new { id });
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "User/Complete hatası");
-                TempData["Error"] = "Tamamlama işlemi başarısız.";
-                return RedirectToAction(nameof(Index));
-            }
+            var (u, kart) = await KartAsync(id, ct);
+            if (kart == null || kart.Egitim.Tur != EgitimTurleri.Online) return NotFound();
+            await KatilimAsync(id, u!.UserName!, ct);
+            return Redirect(kart.Egitim.Link);
         }
 
         [HttpGet]
-        public IActionResult GetQuestions(int id)
-        {
-            try
-            {
-                var questions = _context.TrainingQuestions
-                    .Where(q => q.TrainingId == id)
-                    .Select(q => new
-                    {
-                        q.Id,
-                        q.QuestionText,
-                        q.OptionA,
-                        q.OptionB,
-                        q.OptionC,
-                        q.OptionD
-                    })
-                    .ToList();
+        public IActionResult Join(int id) => RedirectToAction(nameof(Details), new { id });
 
-                return Json(questions);
-            }
-            catch (Exception ex)
+        /// <summary>Online (testsiz): "Tamamladım".</summary>
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> Complete(int id, CancellationToken ct)
+        {
+            var (u, kart) = await KartAsync(id, ct);
+            if (kart == null || kart.Egitim.Tur != EgitimTurleri.Online) return NotFound();
+            if (kart.SoruSayisi > 0)
             {
-                _logger.LogError(ex, "Education/GetQuestions hatası");
-                return StatusCode(500, "Sorular yüklenemedi.");
+                TempData["Error"] = "Bu eğitimi tamamlamak için testi çözün.";
+                return RedirectToAction(nameof(Details), new { id });
             }
+            var p = await KatilimAsync(id, u!.UserName!, ct);
+            if (!p.IsCompleted) { p.IsCompleted = true; p.CompletedAt = DateTime.UtcNow; await _db.SaveChangesAsync(ct); }
+            TempData["Success"] = "Eğitim tamamlandı olarak işaretlendi.";
+            return RedirectToAction(nameof(Details), new { id });
         }
 
-        [HttpPost]
-        public async Task<IActionResult> SubmitAnswers([FromBody] List<TrainingAnswer> answers)
+        /// <summary>Doküman: "Okudum, anladım".</summary>
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> Onayla(int id, bool okudum, CancellationToken ct)
         {
-            try
+            var (u, kart) = await KartAsync(id, ct);
+            if (kart == null || kart.Egitim.Tur != EgitimTurleri.Dokuman) return NotFound();
+            if (!okudum)
             {
-                if (answers == null || !answers.Any())
-                    return BadRequest("Cevaplar boş olamaz.");
+                TempData["Error"] = "Onay için \"Okudum, anladım\" kutusunu işaretleyin.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+            var p = await KatilimAsync(id, u!.UserName!, ct);
+            if (!p.IsCompleted) { p.IsCompleted = true; p.CompletedAt = DateTime.UtcNow; await _db.SaveChangesAsync(ct); }
+            TempData["Success"] = "Onayınız kaydedildi. Teşekkürler.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
 
-                var user = _context.Users.FirstOrDefault(u => u.UserName == User.Identity!.Name);
-                if (user == null)
-                    return Unauthorized();
+        /// <summary>Online test: cevap[soruId] = "A".."D". Bir kez çözülür.</summary>
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> Sinav(int id, Dictionary<int, string>? cevap, CancellationToken ct)
+        {
+            var (u, kart) = await KartAsync(id, ct);
+            if (kart == null || kart.Egitim.Tur != EgitimTurleri.Online) return NotFound();
+            if (kart.Toplam.HasValue)
+            {
+                TempData["Error"] = "Bu testi daha önce çözdünüz.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
 
-                var userId = user.UserName;
-                var trainingId = answers.First().TrainingId;
+            var sorular = await _db.TrainingQuestions.AsNoTracking().Where(q => q.TrainingId == id).ToListAsync(ct);
+            cevap ??= new();
+            if (sorular.Count == 0 || sorular.Any(q => !cevap.TryGetValue(q.Id, out var c) || string.IsNullOrEmpty(c)))
+            {
+                TempData["Error"] = "Lütfen bütün soruları cevaplayın.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
 
-                // Soru tabanlı doğru cevapları önceden al
-                var correctAnswers = _context.TrainingQuestions
-                    .Where(q => q.TrainingId == trainingId)
-                    .Select(q => new { q.Id, q.CorrectOption })
-                    .ToList();
-
-                var answerEntities = new List<TrainingAnswer>();
-
-                foreach (var ans in answers)
+            foreach (var q in sorular)
+                _db.TrainingAnswers.Add(new TrainingAnswer
                 {
-                    var correct = correctAnswers.FirstOrDefault(x => x.Id == ans.QuestionId);
-                    bool isCorrect = correct != null && correct.CorrectOption.Equals(ans.SelectedOption, StringComparison.OrdinalIgnoreCase);
-
-                    var entity = new TrainingAnswer
-                    {
-                        TrainingId = trainingId,
-                        QuestionId = ans.QuestionId,
-                        UserId = userId,
-                        SelectedOption = ans.SelectedOption,
-                        IsCorrect = isCorrect
-                    };
-
-                    answerEntities.Add(entity);
-                }
-
-                _context.TrainingAnswers.AddRange(answerEntities);
-                await _context.SaveChangesAsync();
-
-                // Kullanıcının katılımını "tamamlandı" yap
-                var participation = _context.TrainingParticipations
-                    .FirstOrDefault(p => p.TrainingId == trainingId && p.UserId == userId);
-
-                if (participation != null)
-                {
-                    participation.IsCompleted = true;
-                    participation.CompletedAt = DateTime.UtcNow;
-                    _context.TrainingParticipations.Update(participation);
-                    await _context.SaveChangesAsync();
-                }
-
-                // Sonuç istatistiğini hesapla (doğru/yanlış sayısı)
-                int correctCount = answerEntities.Count(a => a.IsCorrect);
-                int total = answerEntities.Count;
-
-                return Ok(new
-                {
-                    success = true,
-                    correctCount,
-                    total,
-                    message = $"Sınav tamamlandı! {correctCount}/{total} doğru yaptınız 🎯"
+                    TrainingId = id,
+                    QuestionId = q.Id,
+                    UserId = u!.UserName!,
+                    SelectedOption = cevap[q.Id],
+                    IsCorrect = string.Equals(cevap[q.Id], q.CorrectOption, StringComparison.OrdinalIgnoreCase)
                 });
-            }
-            catch (Exception ex)
+
+            var p = await KatilimAsync(id, u!.UserName!, ct);
+            p.IsCompleted = true;
+            p.CompletedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync(ct);
+
+            var dogru = sorular.Count(q => string.Equals(cevap[q.Id], q.CorrectOption, StringComparison.OrdinalIgnoreCase));
+            TempData["Success"] = $"Test tamamlandı: {sorular.Count} sorudan {dogru} doğru.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        /// <summary>Doküman eğitiminin PDF'i (yalnızca atanmış kişiye).</summary>
+        public async Task<IActionResult> Dosya(int id, CancellationToken ct)
+        {
+            var (_, kart) = await KartAsync(id, ct);
+            if (kart?.Egitim.DosyaKey == null) return NotFound();
+            var (akis, _, _) = await _dosya.OpenAsync(kart.Egitim.DosyaKey, ct);
+            return File(akis, "application/pdf", enableRangeProcessing: true);
+        }
+
+        /// <summary>Yüz yüze eğitimi takvime ekle (.ics).</summary>
+        public async Task<IActionResult> Takvim(int id, CancellationToken ct)
+        {
+            var (_, kart) = await KartAsync(id, ct);
+            if (kart == null) return NotFound();
+            var t = kart.Egitim;
+            var bas = t.TrainingDate.ToUniversalTime();
+            var bit = bas.AddMinutes(t.SureDakika is > 0 ? t.SureDakika.Value : 60);
+            static string E(string? s) => (s ?? "").Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,").Replace("\r", "").Replace("\n", "\\n");
+            var ics = new StringBuilder()
+                .AppendLine("BEGIN:VCALENDAR").AppendLine("VERSION:2.0").AppendLine("PRODID:-//OZEM//Egitim//TR")
+                .AppendLine("BEGIN:VEVENT")
+                .AppendLine($"UID:ozem-egitim-{t.Id}@ozem")
+                .AppendLine($"DTSTAMP:{DateTime.UtcNow:yyyyMMddTHHmmssZ}")
+                .AppendLine($"DTSTART:{bas:yyyyMMddTHHmmssZ}")
+                .AppendLine($"DTEND:{bit:yyyyMMddTHHmmssZ}")
+                .AppendLine($"SUMMARY:{E(t.Title)}")
+                .AppendLine($"LOCATION:{E(t.Yer)}")
+                .AppendLine($"DESCRIPTION:{E((t.Egitmen != null ? "Eğitmen: " + t.Egitmen + "\n" : "") + t.Description)}")
+                .AppendLine("END:VEVENT").AppendLine("END:VCALENDAR").ToString();
+            return File(Encoding.UTF8.GetBytes(ics), "text/calendar", $"egitim-{t.Id}.ics");
+        }
+
+        // ── Yardımcılar ──────────────────────────────────────────
+
+        private async Task<(ApplicationUser? User, EgitimKartVm? Kart)> KartAsync(int id, CancellationToken ct)
+        {
+            var u = await _userManager.GetUserAsync(User);
+            if (u == null) return (null, null);
+            var kartlar = await EgitimSorgu.KullaniciEgitimleriAsync(_db, u.Id, u.UserName!, ct);
+            return (u, kartlar.FirstOrDefault(k => k.Egitim.Id == id));
+        }
+
+        private async Task<TrainingParticipation> KatilimAsync(int id, string userName, CancellationToken ct)
+        {
+            var p = await _db.TrainingParticipations.FirstOrDefaultAsync(x => x.TrainingId == id && x.UserId == userName, ct);
+            if (p == null)
             {
-                _logger.LogError(ex, "Education/SubmitAnswers hatası");
-                return StatusCode(500, "Cevaplar kaydedilemedi.");
+                p = new TrainingParticipation { TrainingId = id, UserId = userName, JoinedAt = DateTime.UtcNow };
+                _db.TrainingParticipations.Add(p);
+                await _db.SaveChangesAsync(ct);
             }
+            return p;
         }
     }
 }

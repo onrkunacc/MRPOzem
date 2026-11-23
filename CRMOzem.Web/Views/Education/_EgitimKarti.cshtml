@@ -1,0 +1,35 @@
+@using CRMOzem.Web.Egitim
+@model EgitimKartVm
+@{
+    var t = Model.Egitim;
+    var tr = new System.Globalization.CultureInfo("tr-TR");
+    var eylem = t.Tur switch { "Dokuman" => "Oku ve onayla", "YuzYuze" => "Ayrıntılar", _ => Model.Durum == EgitimDurumu.Basladi ? (Model.SoruSayisi > 0 ? "Teste geç" : "Devam et") : "Başla" };
+}
+<a class="ym-kart ym-egitim-kart @(Model.Gecikti ? "ym-uyari-kart" : "")" asp-controller="Education" asp-action="Details" asp-route-id="@t.Id">
+    <div style="display:flex; gap:.8rem; align-items:flex-start">
+        <span class="ym-kasa-ikon"><i class="fe @EgitimTurleri.Ikon(t.Tur)"></i></span>
+        <div style="min-width:0; flex:1">
+            <div class="ym-kisi-ad">@t.Title</div>
+            <div class="ym-kisi-alt">
+                @EgitimTurleri.Ad(t.Tur)
+                @if (t.Tur == EgitimTurleri.YuzYuze) { <text> · @t.TrainingDate.ToString("d MMM, HH:mm", tr)@(t.Yer != null ? " · " + t.Yer : "")</text> }
+                @if (Model.SoruSayisi > 0) { <text> · @Model.SoruSayisi soruluk test</text> }
+            </div>
+        </div>
+    </div>
+    <div style="display:flex; align-items:center; gap:.6rem; margin-top:.9rem">
+        @if (Model.Gecikti)
+        {
+            <span class="ym-gun ym-gun-gecti">@(-Model.KalanGun) gün gecikti</span>
+        }
+        else if (Model.KalanGun.HasValue)
+        {
+            <span class="ym-gun @(Model.KalanGun <= 3 ? "ym-gun-yakin" : "ym-gun-rahat")">@(Model.KalanGun == 0 ? "son gün bugün" : $"son {Model.KalanGun} gün")</span>
+        }
+        else
+        {
+            <span class="ym-durum @EgitimMetin.Sinif(Model.Durum, false)" style="font-size:.78rem">@EgitimMetin.Durum(Model.Durum, t.Tur)</span>
+        }
+        <span class="ym-btn ym-btn-kucuk ym-btn-ana" style="margin-left:auto">@eylem <i class="fe fe-arrow-right"></i></span>
+    </div>
+</a>

@@ -102,7 +102,7 @@
                             <div class="ym-sag" style="display:flex; gap:.3rem; flex-wrap:wrap; justify-content:flex-end">
                                 @foreach (var b in t.Belgeler.Take(1))
                                 {
-                                    <a class="ym-btn ym-btn-kucuk" asp-controller="Assignments" asp-action="DownloadDoc" asp-route-docId="@b.Id"><i class="fe fe-download"></i> PDF</a>
+                                    <a class="ym-btn ym-btn-kucuk" asp-action="TutanakIndir" asp-route-docId="@b.Id"><i class="fe fe-download"></i> PDF</a>
                                 }
                                 <form asp-action="Tutanak" method="post">
                                     <input type="hidden" name="assignmentId" value="@t.AssignmentId" />

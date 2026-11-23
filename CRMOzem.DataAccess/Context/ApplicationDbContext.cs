@@ -67,6 +67,7 @@ namespace CRMOzem.DataAccess.Context
         public DbSet<RolSayfaYetkisi> RolSayfaYetkileri { get; set; } = null!;
         public DbSet<KullaniciSayfaYetkisi> KullaniciSayfaYetkileri { get; set; } = null!;
         public DbSet<YetkiTohumu> YetkiTohumlari { get; set; } = null!;
+        public DbSet<Duyuru> Duyurular { get; set; } = null!;
         public DbSet<CRMOzem.Core.BilgiIslem.KasaKaydi> KasaKayitlari { get; set; } = null!;
         public DbSet<CRMOzem.Core.BilgiIslem.KasaErisim> KasaErisimleri { get; set; } = null!;
         public DbSet<CRMOzem.Core.BilgiIslem.ItYenileme> ItYenilemeleri { get; set; } = null!;
@@ -189,6 +190,15 @@ namespace CRMOzem.DataAccess.Context
             });
 
             builder.Entity<YetkiTohumu>().ToTable("YetkiTohumlari", "ozem");
+
+            builder.Entity<Duyuru>(e =>
+            {
+                e.ToTable("Duyurular", "ozem");
+                e.HasIndex(x => new { x.YayinBaslangic, x.YayinBitis });
+            });
+
+            // Eğitim türü: mevcut eğitimler "Online" sayılır
+            builder.Entity<Training>().Property(t => t.Tur).HasDefaultValue(EgitimTurleri.Online);
 
             // ── IT: şifre kasası ve yenilemeler ──
             builder.Entity<CRMOzem.Core.BilgiIslem.KasaKaydi>(e =>

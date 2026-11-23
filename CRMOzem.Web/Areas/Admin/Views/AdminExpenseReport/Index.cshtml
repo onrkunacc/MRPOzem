@@ -1,284 +1,117 @@
 ﻿@model AdminExpenseIndexVm
 @using System.Globalization
-@using X.PagedList
-@using X.PagedList.Mvc.Core
-
 @{
-    ViewData["Title"] = "Masraf Raporları";
+    ViewData["Title"] = "Personel Masraf Raporları";
     Layout = "~/Views/Shared/_Layout.cshtml";
     var tr = CultureInfo.GetCultureInfo("tr-TR");
     var f = Model.Filter;
+    var s = Model.Summary;
+    var sayfa = Model.PagedReports;
+
+    string Url_(object degisen)
+    {
+        var d = new RouteValueDictionary(new { f.UserId, f.Year, f.Month, f.Category, f.MinAmount, f.MaxAmount, f.SortColumn, f.SortDirection, Page = 1 });
+        foreach (var kv in new RouteValueDictionary(degisen)) d[kv.Key] = kv.Value;
+        return Url.Action("Index", d)!;
+    }
+    string SiraUrl(string kolon) => Url_(new { SortColumn = kolon, SortDirection = f.SortColumn == kolon && f.SortDirection == "asc" ? "desc" : "asc" });
+    string SiraIkon(string kolon) => f.SortColumn != kolon ? "" : f.SortDirection == "asc" ? "↑" : "↓";
+
+    // Mini çizgi grafik (son 6 ay)
+    Microsoft.AspNetCore.Html.IHtmlContent Kivilcim(List<decimal> v)
+    {
+        if (v == null || v.Count < 2) return Microsoft.AspNetCore.Html.HtmlString.Empty;
+        var max = v.Max(); if (max <= 0) max = 1;
+        var nokta = string.Join(" ", v.Select((x, i) => $"{(i * 80.0 / (v.Count - 1)).ToString("0.#", CultureInfo.InvariantCulture)},{(22 - (double)(x / max) * 20).ToString("0.#", CultureInfo.InvariantCulture)}"));
+        return new Microsoft.AspNetCore.Html.HtmlString($"<svg width=\"80\" height=\"24\" viewBox=\"0 0 80 24\" aria-hidden=\"true\"><polyline points=\"{nokta}\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>");
+    }
 }
 
-<link rel="stylesheet" href="~/css/admin-dashboard.css" asp-append-version="true" />
-<link rel="stylesheet" href="~/css/admin-expense.css" asp-append-version="true" />
-
-<div class="ad-wrapper">
-
-    <div class="ad-greeting">
-        <h1>💰 Masraf Raporları</h1>
-        <p>Tüm kullanıcıların masraflarını analiz edin, filtreleyin ve detaylara inin.</p>
+<div class="ym">
+    <div class="ym-ust">
+        <div><h1>Personel Masraf Raporları</h1><p>Bütün çalışanların aylık masraf raporları.</p></div>
+        <div class="ym-ust-sag"><a class="ym-btn" asp-action="Charts"><i class="fe fe-bar-chart-2"></i> Grafikler</a></div>
     </div>
 
-    <!-- ═══ SUMMARY KARTLAR ═══ -->
-    <div class="row g-3 mb-4">
-        <div class="col-12 col-md-6">
-            <div class="kpi-card kpi-primary">
-                <div class="kpi-icon">📊</div>
-                <div class="kpi-label">Seçili Dönem Toplam</div>
-                <div class="kpi-value">@Model.Summary.SeciliDonemToplam.ToString("N0", tr) ₺</div>
-                <div class="kpi-sub">@Model.Summary.SeciliDonemIslemSayisi işlem</div>
-            </div>
-        </div>
-        <div class="col-12 col-md-6">
-            <div class="kpi-card kpi-success">
-                <div class="kpi-icon">📅</div>
-                <div class="kpi-label">Yıl Toplam</div>
-                <div class="kpi-value">@Model.Summary.YilToplam.ToString("N0", tr) ₺</div>
-                <div class="kpi-sub">@(f.Year ?? DateTime.Now.Year) yılı</div>
-            </div>
-        </div>
+    @if (TempData["Error"] is string hata) { <div class="ym-bildirim ym-bildirim-hata"><i class="fe fe-alert-circle"></i><span>@hata</span></div> }
+
+    <div class="ym-izgara ym-izgara-4" style="margin-bottom:1rem">
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Seçili dönem</div><div class="ym-kpi-deger">@s.SeciliDonemToplam.ToString("N0", tr) ₺</div><div class="ym-kpi-alt">@s.SeciliDonemIslemSayisi kalem · ort. @s.OrtalamaIslemTutari.ToString("N0", tr) ₺</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Yıl toplamı</div><div class="ym-kpi-deger">@s.YilToplam.ToString("N0", tr) ₺</div><div class="ym-kpi-alt">@(f.Year ?? DateTime.Today.Year)</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">En çok harcayan</div>
+            @if (s.EnYuksekHarcayan != null) { <div style="font-weight:700; margin-top:.3rem">@s.EnYuksekHarcayan.FullName</div><div class="ym-kpi-alt">@s.EnYuksekHarcayan.Toplam.ToString("N0", tr) ₺</div> }
+            else { <div class="ym-kpi-alt" style="margin-top:.4rem">—</div> }</div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">En yüksek tek masraf</div>
+            @if (s.EnYuksekTekHarcama != null) { <div style="font-weight:700; margin-top:.3rem">@s.EnYuksekTekHarcama.Tutar.ToString("N0", tr) ₺</div><div class="ym-kpi-alt">@s.EnYuksekTekHarcama.FullName · @s.EnYuksekTekHarcama.Kategori</div> }
+            else { <div class="ym-kpi-alt" style="margin-top:.4rem">—</div> }</div>
     </div>
 
-    <!-- ═══ FİLTRE PANELİ ═══ -->
-    <div class="glass-card no-hover mb-4">
-        <div class="section-title">
-            <h5>🔎 Filtrele</h5>
-            <a href="@Url.Action("Index")" class="badge-soft" style="text-decoration:none;">Temizle ↻</a>
-        </div>
-
-        <form method="get" asp-action="Index" class="row g-2 align-items-end">
-            <div class="col-12 col-md-3">
-                <label class="filter-label">Kullanıcı</label>
-                <select name="UserId" class="form-select form-select-sm" onchange="this.form.submit()">
-                    <option value="">Tüm Kullanıcılar</option>
-                    @foreach (var u in Model.Users)
-                    {
-                        <option value="@u.Value" selected="@(u.Value == f.UserId)">@u.Text</option>
-                    }
-                </select>
-            </div>
-
-            <div class="col-6 col-md-2">
-                <label class="filter-label">Yıl</label>
-                <select name="Year" class="form-select form-select-sm" onchange="this.form.submit()">
-                    <option value="">Tümü</option>
-                    @foreach (var y in Model.AvailableYears)
-                    {
-                        <option value="@y" selected="@(f.Year == y)">@y</option>
-                    }
-                </select>
-            </div>
-
-            <div class="col-6 col-md-2">
-                <label class="filter-label">Ay</label>
-                <select name="Month" class="form-select form-select-sm" onchange="this.form.submit()">
-                    <option value="">Tümü</option>
-                    @for (int m = 1; m <= 12; m++)
-                    {
-                        var name = new DateTime(2000, m, 1).ToString("MMMM", tr);
-                        <option value="@m" selected="@(f.Month == m)">@name</option>
-                    }
-                </select>
-            </div>
-
-            <div class="col-12 col-md-3">
-                <label class="filter-label">Kategori</label>
-                <select name="Category" class="form-select form-select-sm" onchange="this.form.submit()">
-                    <option value="">Tümü</option>
-                    @foreach (var c in Model.AvailableCategories)
-                    {
-                        <option value="@c" selected="@(f.Category == c)">@c</option>
-                    }
-                </select>
-            </div>
-
-            <div class="col-6 col-md-1">
-                <label class="filter-label">Min ₺</label>
-                <input name="MinAmount" type="number" step="100" class="form-control form-control-sm"
-                       value="@(f.MinAmount?.ToString())" placeholder="0" />
-            </div>
-
-            <div class="col-6 col-md-1">
-                <label class="filter-label">Max ₺</label>
-                <input name="MaxAmount" type="number" step="100" class="form-control form-control-sm"
-                       value="@(f.MaxAmount?.ToString())" placeholder="∞" />
-            </div>
-
-            <input type="hidden" name="SortColumn" value="@f.SortColumn" />
-            <input type="hidden" name="SortDirection" value="@f.SortDirection" />
-
-            <div class="col-12 col-md-2 ms-auto d-grid">
-                <button class="btn btn-sm btn-primary" type="submit"
-                        style="background: var(--grad-primary); border:0; font-weight:600;">
-                    <i class="fe fe-filter"></i> Uygula
-                </button>
-            </div>
+    <div class="ym-kart">
+        <form method="get" asp-action="Index" class="ym-arac">
+            <select class="ym-girdi" name="UserId" aria-label="Kişi" onchange="this.form.submit()">
+                <option value="">Tüm personel</option>
+                @foreach (var u in Model.Users) { <option value="@u.Value" selected="@(u.Value == f.UserId)">@u.Text</option> }
+            </select>
+            <select class="ym-girdi" name="Year" aria-label="Yıl" onchange="this.form.submit()" style="min-width:110px">
+                <option value="">Tüm yıllar</option>
+                @foreach (var y in Model.AvailableYears) { <option value="@y" selected="@(y == f.Year)">@y</option> }
+            </select>
+            <select class="ym-girdi" name="Month" aria-label="Ay" onchange="this.form.submit()" style="min-width:120px">
+                <option value="">Tüm aylar</option>
+                @for (int m = 1; m <= 12; m++) { <option value="@m" selected="@(m == f.Month)">@tr.DateTimeFormat.GetMonthName(m)</option> }
+            </select>
+            <select class="ym-girdi" name="Category" aria-label="Kategori" onchange="this.form.submit()">
+                <option value="">Tüm kategoriler</option>
+                @foreach (var c in Model.AvailableCategories) { <option value="@c" selected="@(c == f.Category)">@c</option> }
+            </select>
+            <input class="ym-girdi" name="MinAmount" value="@f.MinAmount" placeholder="En az ₺" inputmode="decimal" style="width:100px" />
+            <input class="ym-girdi" name="MaxAmount" value="@f.MaxAmount" placeholder="En çok ₺" inputmode="decimal" style="width:100px" />
+            <input type="hidden" name="SortColumn" value="@f.SortColumn" /><input type="hidden" name="SortDirection" value="@f.SortDirection" />
+            <button class="ym-btn" type="submit">Uygula</button>
+            <a class="ym-btn ym-btn-sade" asp-action="Index">Temizle</a>
+            <span class="ym-sag ym-soluk" style="margin-left:auto; font-size:.82rem">@(sayfa?.TotalItemCount ?? 0) rapor</span>
         </form>
-    </div>
 
-    <!-- ═══ TABLO ═══ -->
-    <div class="glass-card no-hover">
-        <div class="section-title">
-            <h5>📋 Rapor Listesi</h5>
-            <span class="badge-soft">@(Model.PagedReports?.TotalItemCount ?? 0) kayıt</span>
-        </div>
-
-        @if (Model.PagedReports != null && Model.PagedReports.Any())
+        @if (sayfa == null || !sayfa.Any())
         {
-            <div class="table-responsive">
-                <table class="table table-hover align-middle ae-table">
-                    <thead>
-                        <tr>
-                            <th>
-                                @{
-                                    var dateDir = f.SortColumn == "MonthYear" && f.SortDirection == "asc" ? "desc" : "asc";
-                                }
-                                <a class="sort-link" href="@Url.Action("Index", new {
-                                    UserId = f.UserId, Year = f.Year, Month = f.Month, Category = f.Category,
-                                    MinAmount = f.MinAmount, MaxAmount = f.MaxAmount,
-                                    SortColumn = "MonthYear", SortDirection = dateDir })">
-                                    Dönem
-                                    @if (f.SortColumn == "MonthYear")
-                                    {
-                                        <span>@(f.SortDirection == "asc" ? "▲" : "▼")</span>
-                                    }
-                                </a>
-                            </th>
-                            <th>
-                                <a class="sort-link" href="@Url.Action("Index", new {
-                                    UserId = f.UserId, Year = f.Year, Month = f.Month, Category = f.Category,
-                                    MinAmount = f.MinAmount, MaxAmount = f.MaxAmount,
-                                    SortColumn = "UserName",
-                                    SortDirection = f.SortColumn == "UserName" && f.SortDirection == "asc" ? "desc" : "asc" })">
-                                    Kullanıcı
-                                    @if (f.SortColumn == "UserName")
-                                    {
-                                        <span>@(f.SortDirection == "asc" ? "▲" : "▼")</span>
-                                    }
-                                </a>
-                            </th>
-                            <th class="text-end">
-                                <a class="sort-link" href="@Url.Action("Index", new {
-                                    UserId = f.UserId, Year = f.Year, Month = f.Month, Category = f.Category,
-                                    MinAmount = f.MinAmount, MaxAmount = f.MaxAmount,
-                                    SortColumn = "TotalAmount",
-                                    SortDirection = f.SortColumn == "TotalAmount" && f.SortDirection == "asc" ? "desc" : "asc" })">
-                                    Toplam Tutar
-                                    @if (f.SortColumn == "TotalAmount")
-                                    {
-                                        <span>@(f.SortDirection == "asc" ? "▲" : "▼")</span>
-                                    }
-                                </a>
-                            </th>
-                            <th class="text-center">İşlem</th>
-                            <th class="text-center">Son 6 Ay</th>
-                            <th class="text-end">İşlemler</th>
-                        </tr>
-                    </thead>
+            <div class="ym-bos"><i class="fe fe-file-text"></i>Bu süzgeçle rapor yok.</div>
+        }
+        else
+        {
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo">
+                    <thead><tr>
+                        <th><a class="ym-sira" href="@SiraUrl("UserName")">Personel @SiraIkon("UserName")</a></th>
+                        <th><a class="ym-sira" href="@SiraUrl("MonthYear")">Dönem @SiraIkon("MonthYear")</a></th>
+                        <th class="ym-sayi-h">Kalem</th>
+                        <th class="ym-sayi-h"><a class="ym-sira" href="@SiraUrl("TotalAmount")">Toplam @SiraIkon("TotalAmount")</a></th>
+                        <th>Son 6 ay</th><th></th>
+                    </tr></thead>
                     <tbody>
-                        @foreach (var r in Model.PagedReports)
+                        @foreach (var r in sayfa)
                         {
-                            var initials = string.Concat((r.UserName ?? "??")
-                                .Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                                .Take(2).Select(x => x[0]));
-
                             <tr>
-                                <td>
-                                    <div class="fw-semibold">@r.MonthYear.ToString("MMMM yyyy", tr)</div>
-                                </td>
-                                <td>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <div class="user-avatar-sm">@initials</div>
-                                        <div>@r.UserName</div>
-                                    </div>
-                                </td>
-                                <td class="text-end fw-semibold text-success">
-                                    @r.TotalAmount.ToString("N2", tr) ₺
-                                </td>
-                                <td class="text-center">
-                                    <span class="islem-badge">@r.IslemSayisi</span>
-                                </td>
-                                <td class="text-center">
-                                    <div class="sparkline-wrapper" data-spark="@string.Join(',', r.Sparkline)"></div>
-                                </td>
-                                <td class="text-end">
-                                    <a href="@Url.Action("Details", new { id = r.Id })"
-                                       class="btn btn-sm btn-detail">
-                                        <i class="fe fe-eye"></i> Detay
-                                    </a>
-                                </td>
+                                <td><a class="ym-kisi-ad" style="color:var(--ym-yazi)" asp-action="Details" asp-route-id="@r.Id">@r.UserName</a></td>
+                                <td style="text-transform:capitalize">@r.MonthYear.ToString("MMMM yyyy", tr)</td>
+                                <td class="ym-sayi-h">@r.IslemSayisi</td>
+                                <td class="ym-sayi-h" style="font-weight:700; white-space:nowrap">@r.TotalAmount.ToString("N2", tr) ₺</td>
+                                <td style="color:var(--ym-vurgu)">@Kivilcim(r.Sparkline)</td>
+                                <td style="text-align:right"><a class="ym-btn ym-btn-kucuk" asp-action="Details" asp-route-id="@r.Id">Aç</a></td>
                             </tr>
                         }
                     </tbody>
                 </table>
             </div>
-
-            <div class="d-flex justify-content-between align-items-center mt-3 flex-wrap gap-2">
-                <small class="text-muted">
-                    Sayfa @Model.PagedReports.PageNumber / @Model.PagedReports.PageCount
-                </small>
-                <div class="pagination-glass">
-                    @Html.PagedListPager(Model.PagedReports, page => Url.Action("Index", new
-                       {
-                           UserId = f.UserId,
-                           Year = f.Year,
-                           Month = f.Month,
-                           Category = f.Category,
-                           MinAmount = f.MinAmount,
-                           MaxAmount = f.MaxAmount,
-                           SortColumn = f.SortColumn,
-                           SortDirection = f.SortDirection,
-                           Page = page
-                       }), new PagedListRenderOptions
-                {
-                    Display = PagedListDisplayMode.IfNeeded,
-                    MaximumPageNumbersToDisplay = 5,
-                    LiElementClasses = new[] { "page-item" },
-                    PageClasses = new[] { "page-link" }
-                })
+            @if (sayfa.PageCount > 1)
+            {
+                <div class="ym-sayfalama">
+                    <span>Sayfa @sayfa.PageNumber / @sayfa.PageCount</span>
+                    <div class="ym-sag">
+                        @if (sayfa.HasPreviousPage) { <a class="ym-btn ym-btn-kucuk" href="@Url_(new { Page = sayfa.PageNumber - 1 })">‹ Önceki</a> }
+                        @if (sayfa.HasNextPage) { <a class="ym-btn ym-btn-kucuk" href="@Url_(new { Page = sayfa.PageNumber + 1 })">Sonraki ›</a> }
+                    </div>
                 </div>
-            </div>
+            }
         }
-        else
-        {
-            <div class="empty-state">
-                <div class="icon">📭</div>
-                <div>Filtreye uygun rapor bulunamadı.</div>
-            </div>
-        }
-
-        <div class="text-center mt-4">
-            <a href="@Url.Action("Charts")" class="btn-grad-primary">
-                <i class="fe fe-bar-chart-2"></i> Grafik Görüntüle
-            </a>
-        </div>
     </div>
-
 </div>
-
-@section Scripts {
-    <script>
-        (function () {
-            document.querySelectorAll('.sparkline-wrapper').forEach(el => {
-                const raw = el.getAttribute('data-spark') || '';
-                const data = raw.split(',').map(x => parseFloat(x) || 0);
-                if (data.every(v => v === 0)) {
-                    el.innerHTML = '<span style="font-size:.7rem;color:#cbd5e0;">veri yok</span>';
-                    return;
-                }
-                new ApexCharts(el, {
-                    chart: { type: 'line', height: 40, width: 110, sparkline: { enabled: true }, animations: { enabled: false } },
-                    series: [{ data }],
-                    stroke: { curve: 'smooth', width: 2 },
-                    colors: ['#667eea'],
-                    tooltip: {
-                        enabled: true,
-                        x: { show: false },
-                        y: { formatter: v => new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 }).format(v) + ' ₺' }
-                    }
-                }).render();
-            });
-        })();
-    </script>
-}

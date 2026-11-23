@@ -41,7 +41,7 @@ namespace CRMOzem.Web.Controllers
             {
                 ReportId = reportId, // Kullanıcının mevcut raporuna eklenecek
                 Date = DateTime.Now, // Varsayılan olarak bugünü ayarla
-                PaymentMethod = (PaymentMethod)3 
+                PaymentMethod = (PaymentMethod)3
             };
             return View(model);
         }
@@ -51,6 +51,9 @@ namespace CRMOzem.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> AddExpense(AddExpenseInputModel model, string submitAction)
         {
+            // Tutar kutusu (type=number) ondalığı her zaman "." ile gönderir; tr-TR kültüründe
+            // "420.50" → 42050 okunuyordu. Ham değeri kültürden bağımsız çöz.
+            if (TutarCoz(Request.Form["Amount"]) is decimal t1) { model.Amount = t1; ModelState.Remove(nameof(model.Amount)); }
             ModelState.Remove("submitAction");
             if (!ModelState.IsValid)
             {
@@ -61,9 +64,10 @@ namespace CRMOzem.Web.Controllers
 
             try
             {
+                var ben = _userManager.GetUserId(User);
                 var report = await _context.ExpenseReports
                                            .Include(r => r.ExpenseDetails)
-                                           .FirstOrDefaultAsync(r => r.Id == model.ReportId);
+                                           .FirstOrDefaultAsync(r => r.Id == model.ReportId && r.UserId == ben);
 
                 if (report == null)
                 {
@@ -128,6 +132,11 @@ namespace CRMOzem.Web.Controllers
 
             ViewBag.CalculatedTotal = report.ExpenseDetails.Sum(e => e.Amount);
             ViewBag.AddExpenseModel = new AddExpenseInputModel { ReportId = report.Id };
+            ViewBag.Kategoriler = await KategorilerAsync(user.Id);
+            ViewBag.OncekiRapor = await _context.ExpenseReports.Where(r => r.UserId == user.Id && r.MonthYear < report.MonthYear)
+                                        .OrderByDescending(r => r.MonthYear).Select(r => (int?)r.Id).FirstOrDefaultAsync();
+            ViewBag.SonrakiRapor = await _context.ExpenseReports.Where(r => r.UserId == user.Id && r.MonthYear > report.MonthYear)
+                                        .OrderBy(r => r.MonthYear).Select(r => (int?)r.Id).FirstOrDefaultAsync();
             return View("Details", report);
         }
 
@@ -152,51 +161,88 @@ namespace CRMOzem.Web.Controllers
             return View(model);
         }
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(ExpenseDetailViewModel model)
         {
-            if (!ModelState.IsValid)
-            {
-                ModelState.Remove("Category");
-                ModelState.Remove("Description");
+            if (TutarCoz(Request.Form["Amount"]) is decimal t1) model.Amount = t1;
+            var ben = _userManager.GetUserId(User);
+            var expense = await _context.ExpenseDetails.Include(e => e.Report)
+                                        .FirstOrDefaultAsync(e => e.Id == model.Id && e.Report.UserId == ben);
+            if (expense == null) return NotFound("Masraf Bulunamadı.");
 
-                if (!ModelState.IsValid)
-                {
-                    var errors = ModelState.Values.SelectMany(v => v.Errors)
-                                                  .Select(e => e.ErrorMessage)
-                                                  .ToList();
-                    return BadRequest(new { message = "Model validation failed", errors });
-                }
+            if (model.Amount <= 0 || string.IsNullOrWhiteSpace(model.Category))
+            {
+                TempData["Error"] = "Tutar ve kategori zorunlu.";
+                return RedirectToAction(nameof(Details), new { id = expense.ReportId });
             }
 
-            var expense = await _expenseService.GetExpenseByIdAsync(model.Id);
-            if (expense == null)
-            {
-                return NotFound("Masraf Bulunamadı.");
-            }
-
-           
-            expense.Category = model.Category;
-            expense.Description = model.Description;
+            expense.Category = model.Category.Trim();
+            expense.Description = model.Description?.Trim() ?? "";
             expense.PaymentMethod = model.PaymentMethod;
             expense.Amount = model.Amount;
             expense.Date = model.Date;
 
             await _expenseService.UpdateExpenseAsync(expense);
-            return RedirectToAction("Details", "ExpenseReport", new { id = expense.ReportId });
+            TempData["SuccessMessage"] = "Masraf güncellendi.";
+            return RedirectToAction(nameof(Details), new { id = expense.ReportId });
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteExpense(int expenseId)
         {
-            var exp = await _expenseService.GetExpenseByIdAsync(expenseId);
+            var ben = _userManager.GetUserId(User);
+            var exp = await _context.ExpenseDetails.Include(e => e.Report)
+                                    .FirstOrDefaultAsync(e => e.Id == expenseId && e.Report.UserId == ben);
             if (exp == null) return NotFound("Silinmek istenen masraf bulunamadı.");
 
             var reportId = exp.ReportId;
-
             var success = await _expenseService.DeleteExpenseAsync(expenseId);
             if (!success) return NotFound("Silme işlemi başarısız.");
 
-            return RedirectToAction(nameof(Details), new { id = reportId }); // ✅ doğru sayfaya dönüş
+            TempData["SuccessMessage"] = "Masraf silindi.";
+            return RedirectToAction(nameof(Details), new { id = reportId });
+        }
+
+        /// <summary>
+        /// Ana sayfadaki "Masraf ekle": bu ayın raporunu bulur (yoksa açar) ve
+        /// ekleme penceresi açık olarak rapora götürür.
+        /// </summary>
+        [HttpGet]
+        public async Task<IActionResult> HizliEkle()
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Challenge();
+            var now = DateTime.Now;
+            var rapor = await _context.ExpenseReports
+                .FirstOrDefaultAsync(r => r.UserId == user.Id && r.MonthYear.Year == now.Year && r.MonthYear.Month == now.Month);
+            if (rapor == null)
+            {
+                rapor = new ExpenseReport { UserId = user.Id, MonthYear = new DateTime(now.Year, now.Month, 1), ExpenseDetails = new List<ExpenseDetail>() };
+                _context.ExpenseReports.Add(rapor);
+                await _context.SaveChangesAsync();
+            }
+            TempData["OpenAddModal"] = rapor.Id.ToString();
+            return RedirectToAction(nameof(Details), new { id = rapor.Id });
+        }
+
+        /// <summary>"420.50", "420,50", "1.420,50" → 420.50 / 1420.50</summary>
+        private static decimal? TutarCoz(string? s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return null;
+            s = s.Trim().Replace(" ", "").Replace("₺", "");
+            if (s.Contains(',') && s.Contains('.')) s = s.Replace(".", "").Replace(',', '.');
+            else if (s.Contains(',')) s = s.Replace(',', '.');
+            return decimal.TryParse(s, NumberStyles.Number, CultureInfo.InvariantCulture, out var d) ? Math.Round(d, 2) : null;
+        }
+
+        /// <summary>Kişinin daha önce kullandığı kategoriler + sık kullanılanlar (öneri listesi).</summary>
+        private async Task<List<string>> KategorilerAsync(string userId)
+        {
+            var kendi = await _context.ExpenseDetails.Where(e => e.Report.UserId == userId && e.Category != null)
+                .GroupBy(e => e.Category).OrderByDescending(g => g.Count()).Select(g => g.Key).Take(20).ToListAsync();
+            var temel = new[] { "Yakıt", "Yemek", "Konaklama", "Ulaşım", "Otopark", "Köprü / Otoyol", "Kargo", "Kırtasiye", "Temsil / Ağırlama", "Telefon / İnternet", "Diğer" };
+            return kendi.Concat(temel).Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
         }
 
         //[HttpPost]

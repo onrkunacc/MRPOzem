@@ -278,6 +278,16 @@ namespace CRMOzem.Web.Areas.IT.Controllers
             return RedirectToAction(nameof(Kisi), new { id = z.AssigneeId });
         }
 
+        /// <summary>Kaydedilmiş zimmet tutanağını indir.</summary>
+        [HttpGet]
+        public async Task<IActionResult> TutanakIndir(int docId, [FromServices] CRMOzem.Core.Interfaces.Storage.IFileStorage dosya, CancellationToken ct)
+        {
+            var d = await _db.Documents.AsNoTracking().FirstOrDefaultAsync(x => x.Id == docId, ct);
+            if (d == null) return NotFound();
+            var (akis, tur, ad) = await dosya.OpenAsync(d.FileKey, ct);
+            return File(akis, string.IsNullOrEmpty(d.ContentType) ? tur : d.ContentType, d.FileName ?? ad);
+        }
+
         // ═══ HAREKETLER ══════════════════════════════════════════
 
         public async Task<IActionResult> Hareketler(DateTime? bas, DateTime? bit, string? q)

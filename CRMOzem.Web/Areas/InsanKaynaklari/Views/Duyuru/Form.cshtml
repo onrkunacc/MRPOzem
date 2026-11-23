@@ -1,0 +1,30 @@
+@model Duyuru
+@{
+    ViewData["Title"] = Model.Id == 0 ? "Yeni Duyuru" : Model.Baslik;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var roller = (ViewBag.Roller as List<string>) ?? new();
+}
+<div class="ym" style="max-width:760px">
+    <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Duyurular</a>
+    <div class="ym-ust"><div><h1>@(Model.Id == 0 ? "Yeni Duyuru" : "Duyuruyu Düzenle")</h1></div></div>
+    <form asp-action="Kaydet" method="post" class="ym-kart">
+        <input type="hidden" asp-for="Id" />
+        <div class="ym-kart-ic">
+            <div class="ym-alan"><label asp-for="Baslik">Başlık *</label><input asp-for="Baslik" class="ym-girdi" maxlength="200" /><span asp-validation-for="Baslik" class="ym-hata"></span></div>
+            <div class="ym-alan"><label asp-for="Icerik">Metin</label><textarea asp-for="Icerik" class="ym-girdi" rows="6" maxlength="4000"></textarea>
+                <div class="ym-ipucu">Satır sonları korunur. Bağlantı yazarsanız tıklanabilir olur.</div></div>
+            <div class="ym-izgara ym-izgara-3" style="gap:0 1rem">
+                <div class="ym-alan"><label asp-for="YayinBaslangic">Yayın başlangıcı</label><input asp-for="YayinBaslangic" class="ym-girdi" type="date" value="@Model.YayinBaslangic.ToString("yyyy-MM-dd")" /></div>
+                <div class="ym-alan"><label asp-for="YayinBitis">Yayın bitişi</label><input asp-for="YayinBitis" class="ym-girdi" type="date" value="@Model.YayinBitis?.ToString("yyyy-MM-dd")" /><div class="ym-ipucu">Boşsa süresiz.</div><span asp-validation-for="YayinBitis" class="ym-hata"></span></div>
+                <div class="ym-alan"><label asp-for="HedefRol">Kimler görsün</label>
+                    <select asp-for="HedefRol" class="ym-girdi"><option value="">Herkes</option>@foreach (var r in roller) { <option value="@r">Yalnızca @r</option> }</select></div>
+            </div>
+            <label class="ym-secim" style="padding-left:0"><input type="checkbox" asp-for="Onemli" /><span><span class="ym-secim-ad">Önemli</span><span class="ym-secim-alt">Ana sayfada en üstte, vurgulu görünür.</span></span></label>
+        </div>
+        <div class="ym-yapiskan-alt">
+            @if (Model.Id > 0) { <button type="submit" form="silForm" class="ym-btn ym-btn-sade ym-btn-tehlike ym-btn-kucuk"><i class="fe fe-trash-2"></i> Sil</button> }
+            <div class="ym-sag"><a class="ym-btn" asp-action="Index">Vazgeç</a><button class="ym-btn ym-btn-ana" type="submit"><i class="fe fe-check"></i> Kaydet</button></div>
+        </div>
+    </form>
+    @if (Model.Id > 0) { <form id="silForm" asp-action="Sil" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Duyuru silinsin mi?');"></form> }
+</div>

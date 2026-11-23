@@ -4,27 +4,7 @@ using System.Linq;
 
 namespace CRMOzem.Core.Yetki
 {
-    // ═══════════════════════════════════════════════════════════════
-    //  SAYFA KATALOĞU — menünün ve yetkilerin tek kaynağı
-    // ═══════════════════════════════════════════════════════════════
-    //  Her "sayfa" yetki verilebilen bir birimdir: bir ya da birkaç
-    //  controller'ı (gerekirse tek tek action'ları) kapsar ve menüde bir
-    //  ya da birkaç bağlantıyla görünür.
-    //
-    //  · Yönetici, rol başına hangi sayfaların görüneceğini işaretler
-    //    (Yönetim → Roller ve Yetkiler). İşaretli değilse sayfa menüden
-    //    gizlenir VE adresi yazılarak da açılamaz.
-    //  · Yönetici rolü her şeyi görür; işaretlerden etkilenmez.
-    //  · Katalogda olmayan controller'lar eskisi gibi kendi
-    //    [Authorize(Roles=...)] kuralıyla çalışır.
-    //  · VarsayilanRoller yalnızca ilk kurulumda tabloyu doldurmak için
-    //    kullanılır — bugün kimin neyi açabildiğinin aynısıdır.
-    //
-    //  YENİ SAYFA EKLERKEN: buraya bir satır ekleyin. Kurulu sistemde yeni
-    //  sayfa başlangıçta yalnızca Yönetici'ye görünür; rollere Yönetim
-    //  ekranından işaretleyerek açarsınız.
-    // ═══════════════════════════════════════════════════════════════
-
+    
     /// <summary>Menüde görünen bir bağlantı.</summary>
     public sealed record SayfaBaglantisi(string Baslik, string Area, string Controller, string Action);
 
@@ -309,9 +289,16 @@ namespace CRMOzem.Core.Yetki
                 VarsayilanRoller = R("İnsan Kaynakları") },
             new() {
                 Anahtar = "ik.egitim", Modul = "ik", Baslik = "Eğitim Yönetimi", Ikon = "fe-award",
+                Aciklama = "Online / doküman / yüz yüze eğitim oluşturma, atama, yoklama",
                 Kapsam = new[] { new SayfaKapsami("InsanKaynaklari", "Training") },
                 Baglantilar = new[] { new SayfaBaglantisi("Eğitimler", "InsanKaynaklari", "Training", "List"),
-                                      new SayfaBaglantisi("Eğitim Raporu", "InsanKaynaklari", "Training", "Report") },
+                                      new SayfaBaglantisi("Yeni Eğitim", "InsanKaynaklari", "Training", "Create") },
+                VarsayilanRoller = R("İnsan Kaynakları") },
+            new() {
+                Anahtar = "ik.duyuru", Modul = "ik", Baslik = "Duyurular", Ikon = "fe-volume-2",
+                Aciklama = "Çalışanların ana sayfasında görünen şirket duyuruları",
+                Kapsam = new[] { new SayfaKapsami("InsanKaynaklari", "Duyuru") },
+                Baglantilar = new[] { new SayfaBaglantisi("Duyurular", "InsanKaynaklari", "Duyuru", "Index") },
                 VarsayilanRoller = R("İnsan Kaynakları") },
 
             // ── IT ───────────────────────────────────────────────

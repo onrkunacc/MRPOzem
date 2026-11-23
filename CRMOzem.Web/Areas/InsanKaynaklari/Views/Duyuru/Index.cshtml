@@ -1,0 +1,47 @@
+@model List<Duyuru>
+@{
+    ViewData["Title"] = "Duyurular";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var bugun = DateTime.Today;
+    var tr = new System.Globalization.CultureInfo("tr-TR");
+}
+<div class="ym" style="max-width:1000px">
+    <div class="ym-ust">
+        <div><h1>Duyurular</h1><p>Yayındaki duyurular çalışanların ana sayfasında görünür. Önemli olanlar en üstte, vurgulu.</p></div>
+        <div class="ym-ust-sag"><a class="ym-btn ym-btn-ana" asp-action="Ekle"><i class="fe fe-plus"></i> Yeni Duyuru</a></div>
+    </div>
+    @if (TempData["Success"] is string ok) { <div class="ym-bildirim"><i class="fe fe-check-circle"></i><span>@ok</span></div> }
+    <div class="ym-kart">
+        @if (Model.Count == 0)
+        {
+            <div class="ym-bos"><i class="fe fe-volume-2"></i>Henüz duyuru yok.</div>
+        }
+        else
+        {
+            <ul class="ym-satir-liste">
+                @foreach (var d in Model)
+                {
+                    var yayinda = d.YayinBaslangic.Date <= bugun && (d.YayinBitis == null || d.YayinBitis.Value.Date >= bugun);
+                    var ileride = d.YayinBaslangic.Date > bugun;
+                    <li>
+                        <div style="min-width:0">
+                            <a class="ym-kisi-ad" style="color:var(--ym-yazi)" asp-action="Duzenle" asp-route-id="@d.Id">@(d.Onemli ? "❗ " : "")@d.Baslik</a>
+                            <div class="ym-kisi-alt">
+                                @d.YayinBaslangic.ToString("d MMM yyyy", tr) – @(d.YayinBitis?.ToString("d MMM yyyy", tr) ?? "süresiz")
+                                · @(d.HedefRol == null ? "Herkes" : d.HedefRol + " rolü")
+                                @if (d.OlusturanAd != null) { <text> · @d.OlusturanAd</text> }
+                            </div>
+                        </div>
+                        <div class="ym-sag" style="display:flex; gap:.4rem; align-items:center">
+                            @if (yayinda) { <span class="ym-durum ym-durum-ok">Yayında</span>
+                                <form asp-action="Kaldir" asp-route-id="@d.Id" method="post"><button class="ym-btn ym-btn-kucuk ym-btn-sade" type="submit">Kaldır</button></form> }
+                            else if (ileride) { <span class="ym-durum ym-durum-bekliyor">Planlandı</span> }
+                            else { <span class="ym-durum ym-durum-pasif">Süresi doldu</span> }
+                            <a class="ym-btn ym-btn-kucuk" asp-action="Duzenle" asp-route-id="@d.Id">Düzenle</a>
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+</div>
