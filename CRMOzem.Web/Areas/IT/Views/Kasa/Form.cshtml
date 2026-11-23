@@ -1,0 +1,61 @@
+@model KasaFormVm
+@{ ViewData["Title"] = Model.Id == null ? "Yeni Kasa Kaydı" : Model.Baslik; }
+<div class="ym" style="max-width:820px">
+    <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Şifre Kasası</a>
+    <div class="ym-ust"><div><h1>@ViewData["Title"]</h1></div></div>
+    <form asp-action="Kaydet" method="post" class="ym-kart" autocomplete="off">
+        <input type="hidden" asp-for="Id" />
+        <div class="ym-kart-ic">
+            <div class="ym-izgara ym-izgara-2" style="gap:0 1rem">
+                <div class="ym-alan"><label>Tür</label>
+                    <select asp-for="Tur" class="ym-girdi">@foreach (var t in KasaTurleri.Hepsi) { <option value="@t.Ad">@t.Ad</option> }</select></div>
+                <div class="ym-alan"><label>Başlık *</label><input asp-for="Baslik" class="ym-girdi" placeholder="DC01 yönetici, info@@ozem.com.tr, Merkez router…" />
+                    <span asp-validation-for="Baslik" class="ym-hata"></span></div>
+                <div class="ym-alan"><label>Adres / IP / URL</label><input asp-for="Adres" class="ym-girdi" spellcheck="false" placeholder="192.168.1.1, https://panel…, mail.ozem.com.tr" /></div>
+                <div class="ym-alan"><label>Kullanıcı adı</label><input asp-for="KullaniciAdi" class="ym-girdi" spellcheck="false" autocomplete="off" /></div>
+            </div>
+            <div class="ym-alan">
+                <label>@(Model.Id == null ? "Şifre" : "Yeni şifre")</label>
+                <div style="display:flex; gap:.4rem">
+                    <input asp-for="Sifre" class="ym-girdi" type="password" id="sifre" autocomplete="new-password" spellcheck="false" style="font-family:ui-monospace,Consolas,monospace" />
+                    <button type="button" class="ym-btn" id="goster" title="Göster"><i class="fe fe-eye"></i></button>
+                    <button type="button" class="ym-btn" id="uret" title="Güçlü şifre üret"><i class="fe fe-refresh-cw"></i> Üret</button>
+                </div>
+                @if (Model.Id != null)
+                {
+                    <div class="ym-ipucu">Boş bırakırsanız mevcut şifre değişmez.
+                        <label style="margin:0 0 0 .6rem"><input type="checkbox" name="sifreyiSil" value="true" /> Şifreyi kaldır</label></div>
+                }
+            </div>
+            <div class="ym-alan"><label>Not (şifreli saklanır)</label>
+                <textarea asp-for="Not" class="ym-girdi" rows="4" spellcheck="false" placeholder="PIN, kurtarma kodları, port, VPN ayarı, ikinci şifre…"></textarea></div>
+            <div class="ym-izgara ym-izgara-2" style="gap:0 1rem">
+                <div class="ym-alan"><label>Etiketler</label><input asp-for="Etiketler" class="ym-girdi" placeholder="merkez, yedek, vpn…" /></div>
+                <label class="ym-secim" style="padding-left:0; margin-top:1.2rem"><input type="checkbox" asp-for="Favori" /><span><span class="ym-secim-ad">Sık kullanılan</span><span class="ym-secim-alt">Listenin başında görünür.</span></span></label>
+            </div>
+        </div>
+        <div class="ym-yapiskan-alt">
+            @if (Model.Id != null)
+            {
+                <button type="submit" form="silForm" class="ym-btn ym-btn-sade ym-btn-tehlike ym-btn-kucuk"><i class="fe fe-trash-2"></i> Sil</button>
+            }
+            <div class="ym-sag"><a class="ym-btn" asp-action="Index">Vazgeç</a><button class="ym-btn ym-btn-ana" type="submit"><i class="fe fe-check"></i> Kaydet</button></div>
+        </div>
+    </form>
+    @if (Model.Id != null)
+    {
+        <form id="silForm" asp-action="Sil" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Kayıt kalıcı olarak silinsin mi?');"></form>
+    }
+</div>
+@section Scripts {
+<script>
+    document.getElementById('goster').addEventListener('click', function () {
+        var s = document.getElementById('sifre'); s.type = s.type === 'password' ? 'text' : 'password';
+    });
+    document.getElementById('uret').addEventListener('click', function () {
+        fetch('@Url.Action("SifreUret")').then(function (r) { return r.json(); }).then(function (d) {
+            var s = document.getElementById('sifre'); s.value = d.sifre; s.type = 'text';
+        });
+    });
+</script>
+}

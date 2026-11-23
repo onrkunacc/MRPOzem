@@ -1,0 +1,25 @@
+@model KasaGecmisVm
+@{ ViewData["Title"] = "Erişim Geçmişi"; }
+<div class="ym" style="max-width:820px">
+    <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Şifre Kasası</a>
+    <div class="ym-ust"><div><h1>@Model.Kayit.Baslik</h1>
+        <p>Oluşturma @ItMetin.YerelSaat(Model.Kayit.OlusturmaUtc) · şifre son değişim @ItMetin.Yerel(Model.Kayit.SifreDegisimUtc) (@ItMetin.Sure(Model.Kayit.SifreDegisimUtc) önce)</p></div></div>
+    <div class="ym-kart">
+        @if (Model.Erisimler.Count == 0)
+        {
+            <div class="ym-bos">Kayıt yok.</div>
+        }
+        else
+        {
+            <table class="ym-tablo">
+                <thead><tr><th>Zaman</th><th>İşlem</th><th>IP</th></tr></thead>
+                <tbody>
+                    @foreach (var e in Model.Erisimler)
+                    {
+                        <tr><td>@ItMetin.YerelSaat(e.ZamanUtc)</td><td>@e.Islem</td><td class="ym-kod">@e.Ip</td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>

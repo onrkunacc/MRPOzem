@@ -1,0 +1,44 @@
+@model List<(string FullName, string? UserName, string Sifre)>
+@{
+    ViewData["Title"] = "Yeni Şifreler";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+<div class="ym" style="max-width:820px">
+    <div class="ym-ust"><div><h1>Yeni şifreler</h1>
+        <p><b>Bu sayfa bir kez gösterilir</b>; şifreler hiçbir yerde saklanmaz. Kopyalayıp kişilere iletin, sonra sayfayı kapatın.</p></div>
+        <div class="ym-ust-sag">
+            <button type="button" class="ym-btn" id="kopyala"><i class="fe fe-copy"></i> Tümünü kopyala</button>
+            <button type="button" class="ym-btn" onclick="window.print()"><i class="fe fe-printer"></i> Yazdır</button>
+        </div>
+    </div>
+    <div class="ym-kart">
+        @if (Model.Count == 0)
+        {
+            <div class="ym-bos">Hiçbir hesap değiştirilmedi.</div>
+        }
+        else
+        {
+            <table class="ym-tablo" id="liste">
+                <thead><tr><th>Kişi</th><th>Kullanıcı adı</th><th>Yeni şifre</th></tr></thead>
+                <tbody>
+                    @foreach (var s in Model)
+                    {
+                        <tr><td>@s.FullName</td><td class="ym-kod">@s.UserName</td><td><code style="font-size:.95rem; user-select:all">@s.Sifre</code></td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+    <div style="margin-top:1rem"><a class="ym-btn ym-btn-ana" asp-action="SifreGuvenligi">Bitti</a></div>
+</div>
+@section Scripts {
+<script>
+    document.getElementById('kopyala').addEventListener('click', function () {
+        var satirlar = [...document.querySelectorAll('#liste tbody tr')].map(function (tr) {
+            var t = tr.querySelectorAll('td'); return t[0].innerText + '\t' + t[1].innerText + '\t' + t[2].innerText;
+        });
+        navigator.clipboard.writeText('Kişi\tKullanıcı adı\tŞifre\n' + satirlar.join('\n'));
+        this.innerHTML = '<i class="fe fe-check"></i> Kopyalandı';
+    });
+</script>
+}

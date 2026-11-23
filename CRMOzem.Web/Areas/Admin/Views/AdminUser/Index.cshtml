@@ -1,85 +1,146 @@
-﻿@model List<ApplicationUser>
+@using CRMOzem.Web.Areas.Admin.Models
+@model KullaniciListeVm
 @{
-    ViewData["Title"] = "Kullanıcı Yönetimi";
+    ViewData["Title"] = "Kullanıcılar";
     Layout = "~/Views/Shared/_Layout.cshtml";
+    var bekleyenSekme = Model.Sekme == "bekleyen";
 }
 
-<div class="container mt-4">
-    <div class="card shadow-lg">
-        <div class="card-header text-white text-center">
-            <h3 class="mb-0">Kullanıcı Yönetimi</h3>
+<div class="ym">
+    <div class="ym-ust">
+        <div>
+            <h1>Kullanıcılar</h1>
+            <p>Bir kişiye birden çok rol verebilirsiniz; kişi rollerinin açtığı sayfaların hepsini görür.</p>
         </div>
+        <div class="ym-ust-sag">
+            <a class="ym-btn" asp-action="SifreGuvenligi"><i class="fe fe-key"></i> Şifre Güvenliği</a>
+            <a class="ym-btn" asp-controller="AdminRole" asp-action="Index"><i class="fe fe-lock"></i> Roller ve Yetkiler</a>
+            <a class="ym-btn ym-btn-ana" asp-action="Create"><i class="fe fe-user-plus"></i> Kullanıcı Ekle</a>
+        </div>
+    </div>
 
-        <div class="card-body">
-            <a href="@Url.Action("Create", "AdminUser")" class="btn btn-success mb-3">
-                <i class="fas fa-user-plus"></i> Yeni Kullanıcı Ekle
-            </a>
+    @if (TempData["Basari"] is string ok) { <div class="ym-bildirim"><i class="fe fe-check-circle"></i><span>@ok</span></div> }
+    @if (TempData["Hata"] is string hata) { <div class="ym-bildirim ym-bildirim-hata"><i class="fe fe-alert-circle"></i><span>@hata</span></div> }
 
-            <div class="table-responsive">
-                <table class="table table-bordered align-middle text-center">
-                    <thead class="bg-secondary text-white">
+    <div class="ym-kart">
+        <form method="get" class="ym-arac">
+            <div class="ym-sekmeler" role="tablist">
+                <a class="@(Model.Sekme == "aktif" ? "aktif" : "")" asp-route-sekme="aktif">Aktif <span class="ym-sayi ym-soluk">@Model.AktifSayisi</span></a>
+                <a class="@(bekleyenSekme ? "aktif" : "")" asp-route-sekme="bekleyen">Onay bekleyen
+                    @if (Model.BekleyenSayisi > 0) { <span class="sm-rozet" style="margin-left:.3rem">@Model.BekleyenSayisi</span> }
+                </a>
+                @if (Model.AyrilanSayisi > 0)
+                {
+                    <a class="@(Model.Sekme == "ayrilan" ? "aktif" : "")" asp-route-sekme="ayrilan">Ayrılan <span class="ym-sayi ym-soluk">@Model.AyrilanSayisi</span></a>
+                }
+            </div>
+            <input type="hidden" name="sekme" value="@Model.Sekme" />
+            <div class="ym-ara" style="margin-left:auto">
+                <i class="fe fe-search"></i>
+                <input class="ym-girdi" type="search" name="q" value="@Model.Q" placeholder="Ad, kullanıcı adı, unvan…" aria-label="Kullanıcı ara" />
+            </div>
+            <select class="ym-girdi" name="rol" onchange="this.form.submit()" aria-label="Role göre süz">
+                <option value="">Tüm roller</option>
+                @foreach (var r in Model.TumRoller)
+                {
+                    <option value="@r" selected="@(Model.Rol == r)">@r</option>
+                }
+                <option value="__rolsuz" selected="@(Model.Rol == "__rolsuz")">Rolü olmayanlar</option>
+            </select>
+            <button type="submit" class="ym-btn">Ara</button>
+        </form>
+
+        @if (Model.Satirlar.Count == 0)
+        {
+            <div class="ym-bos">
+                <i class="fe fe-users"></i>
+                @(bekleyenSekme ? "Onay bekleyen başvuru yok." : "Bu süzgeçle eşleşen kullanıcı yok.")
+            </div>
+        }
+        else
+        {
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo">
+                    <thead>
                         <tr>
-                            <th>Ad Soyad</th>
-                            <th>Unvan</th>
-                            <th>Email</th>
-                            <th>Telefon</th>
-                            <th>İşlemler</th>
+                            <th>Kişi</th>
+                            <th>Roller</th>
+                            <th>Durum</th>
+                            <th style="text-align:right"></th>
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var user in Model)
+                        @foreach (var u in Model.Satirlar)
                         {
                             <tr>
-                                <td class="fw-bold">@user.FullName</td>
-                                <td>@user.Title</td>
-                                <td>@user.Email</td>
-                                <td>@user.PhoneNumber.FormatAsPhone()</td>
                                 <td>
-                                    <div class="d-flex justify-content-center gap-3">
-                                        <a href="@Url.Action("Edit", "AdminUser", new { id = user.Id })" class="btn btn-warning btn-sm px-3">
-                                            <i class="fas fa-edit"></i> Düzenle
-                                        </a>
-                                        &nbsp;&nbsp;
-                                        <a href="@Url.Action("AssignRole", "AdminRole", new { userId = user.Id })" class="btn btn-secondary btn-sm px-3">
-                                            <i class="fas fa-user-tag"></i> Rol Ata
-                                        </a>
-                                        &nbsp;&nbsp;
-                                        <button type="button" class="btn btn-danger btn-sm px-3" onclick="deleteUser('@user.Id')">
-                                            <i class="fas fa-trash"></i> Sil
-                                        </button>
+                                    <div class="ym-kisi">
+                                        <span class="ym-avatar">@u.BasHarfler</span>
+                                        <div style="min-width:0">
+                                            <a class="ym-kisi-ad" style="color:var(--ym-yazi)" asp-action="Edit" asp-route-id="@u.Id">@u.FullName</a>
+                                            <div class="ym-kisi-alt">@u.UserName@(string.IsNullOrEmpty(u.Title) ? "" : " · " + u.Title)</div>
+                                        </div>
                                     </div>
+                                </td>
+                                <td>
+                                    @if (u.Roller.Count == 0)
+                                    {
+                                        <span class="ym-soluk">Rol yok — hiçbir sayfayı göremez</span>
+                                    }
+                                    else
+                                    {
+                                        <div class="ym-cipler">
+                                            @foreach (var r in u.Roller)
+                                            {
+                                                <span class="ym-cip @(r == "Yönetici" ? "ym-cip-yonetici" : "")">@r</span>
+                                            }
+                                            @if (u.OzelAcik + u.OzelKapali > 0)
+                                            {
+                                                <span class="ym-cip" style="border-style:dashed" title="Kişiye özel sayfa ayarı">özel @(u.OzelAcik > 0 ? "+" + u.OzelAcik : "")@(u.OzelKapali > 0 ? " −" + u.OzelKapali : "")</span>
+                                            }
+                                        </div>
+                                    }
+                                </td>
+                                <td>
+                                    @if (!u.IsApproved) { <span class="ym-durum ym-durum-bekliyor">Onay bekliyor</span> }
+                                    else if (!u.AktifCalisan) { <span class="ym-durum ym-durum-pasif">Ayrıldı</span> }
+                                    else { <span class="ym-durum ym-durum-ok">Aktif</span> }
+                                </td>
+                                <td style="text-align:right; white-space:nowrap">
+                                    @if (!u.IsApproved)
+                                    {
+                                        <form asp-action="ApproveUser" asp-route-id="@u.Id" method="post" style="display:inline">
+                                            <button class="ym-btn ym-btn-kucuk ym-btn-ana" type="submit">Onayla</button>
+                                        </form>
+                                        <form asp-action="RejectUser" asp-route-id="@u.Id" method="post" style="display:inline"
+                                              onsubmit="return confirm('@u.FullName başvurusu reddedilsin ve silinsin mi?');">
+                                            <button class="ym-btn ym-btn-kucuk ym-btn-tehlike" type="submit">Reddet</button>
+                                        </form>
+                                    }
+                                    <a class="ym-btn ym-btn-kucuk" asp-action="Edit" asp-route-id="@u.Id">Düzenle</a>
                                 </td>
                             </tr>
                         }
                     </tbody>
                 </table>
             </div>
-        </div>
+
+            @if (Model.ToplamSayfa > 1)
+            {
+                <div class="ym-sayfalama">
+                    <span>@Model.ToplamKayit kişi · sayfa @Model.Sayfa / @Model.ToplamSayfa</span>
+                    <div class="ym-sag">
+                        @if (Model.Sayfa > 1)
+                        {
+                            <a class="ym-btn ym-btn-kucuk" asp-route-sayfa="@(Model.Sayfa - 1)" asp-route-sekme="@Model.Sekme" asp-route-q="@Model.Q" asp-route-rol="@Model.Rol">‹ Önceki</a>
+                        }
+                        @if (Model.Sayfa < Model.ToplamSayfa)
+                        {
+                            <a class="ym-btn ym-btn-kucuk" asp-route-sayfa="@(Model.Sayfa + 1)" asp-route-sekme="@Model.Sekme" asp-route-q="@Model.Q" asp-route-rol="@Model.Rol">Sonraki ›</a>
+                        }
+                    </div>
+                </div>
+            }
+        }
     </div>
 </div>
-
-<script>
-    function deleteUser(userId) {
-        if (!confirm("Bu kullanıcıyı silmek istediğinizden emin misiniz?")) {
-            return;
-        }
-
-        fetch(`/Admin/AdminUser/Delete/${userId}`, {
-            method: "DELETE",
-            headers: {
-                "Content-Type": "application/json",
-                "X-Requested-With": "XMLHttpRequest"
-            }
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                alert(data.message);
-                location.reload();
-            } else {
-                alert("Silme işlemi başarısız oldu: " + data.message);
-            }
-        })
-        .catch(error => console.error("Silme hatası:", error));
-    }
-</script>

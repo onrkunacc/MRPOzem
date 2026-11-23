@@ -18,6 +18,12 @@ namespace CRMOzem.Core.Inventory
         public string? ImeiNo { get; set; }
         public string? BarcodeNo { get; set; }
         public AssetStatus Status { get; set; } = AssetStatus.Available;
+
+        /// <summary>Cihaz nerede duruyor (depo, ofis, şube…). Zimmetteyse kişi esas alınır.</summary>
+        public string? Konum { get; set; }
+        public DateTime? AlisTarihi { get; set; }
+        public DateTime? GarantiBitis { get; set; }
+        public string? Notlar { get; set; }
         public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     }
 }

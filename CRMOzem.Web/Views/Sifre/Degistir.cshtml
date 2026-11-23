@@ -1,0 +1,18 @@
+@{ ViewData["Title"] = "Şifremi Değiştir"; }
+<div class="ym" style="max-width:480px">
+    <div class="ym-ust"><div><h1>Şifremi Değiştir</h1><p>@User.Identity?.Name hesabı</p></div></div>
+    @if (TempData["Basari"] is string ok) { <div class="ym-bildirim"><i class="fe fe-check-circle"></i><span>@ok</span></div> }
+    @if (ViewBag.Hata is string h) { <div class="ym-bildirim ym-bildirim-hata"><i class="fe fe-alert-circle"></i><span>@h</span></div> }
+    <form asp-action="Degistir" method="post" class="ym-kart">
+        <div class="ym-kart-ic">
+            <div class="ym-alan"><label for="mevcut">Mevcut şifre</label>
+                <input class="ym-girdi" type="password" id="mevcut" name="mevcut" autocomplete="current-password" required autofocus /></div>
+            <div class="ym-alan"><label for="yeni">Yeni şifre</label>
+                <input class="ym-girdi" type="password" id="yeni" name="yeni" autocomplete="new-password" required minlength="8" />
+                <div class="ym-ipucu">En az 8 karakter, harf ve rakam içersin. "ozem123" kullanılamaz.</div></div>
+            <div class="ym-alan"><label for="yeniTekrar">Yeni şifre (tekrar)</label>
+                <input class="ym-girdi" type="password" id="yeniTekrar" name="yeniTekrar" autocomplete="new-password" required minlength="8" /></div>
+        </div>
+        <div class="ym-yapiskan-alt"><div class="ym-sag"><button class="ym-btn ym-btn-ana" type="submit"><i class="fe fe-check"></i> Şifreyi değiştir</button></div></div>
+    </form>
+</div>

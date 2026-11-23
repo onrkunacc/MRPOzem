@@ -1,0 +1,22 @@
+@{ ViewData["Title"] = "Şifre Kasası Kurulumu"; }
+<div class="ym" style="max-width:820px">
+    <div class="ym-ust"><div><h1>Şifre Kasası — tek seferlik kurulum</h1>
+        <p>Kasadaki şifreler veritabanında şifreli durur. Şifreleme anahtarı sunucu ayarlarında tutulur, böylece veritabanı yedeği ele geçse bile şifreler okunamaz.</p></div></div>
+    <partial name="_ItSekmeler" />
+    <div class="ym-kart">
+        <div class="ym-kart-ic">
+            <ol style="padding-left:1.1rem; line-height:1.7">
+                <li>Aşağıdaki anahtarı sunucudaki <b>appsettings.Production.json</b> (ya da appsettings.json) dosyasına ekleyin:
+<pre class="ym-kod" style="background:var(--ym-zemin); border:1px solid var(--ym-cizgi); border-radius:8px; padding:.8rem; margin:.5rem 0; white-space:pre-wrap; user-select:all">"ItKasa": {
+  "Anahtar": "@ViewBag.Anahtar"
+}</pre>
+                    Ortam değişkeni de olur: <span class="ym-kod">ItKasa__Anahtar</span>.
+                </li>
+                <li>Uygulamayı yeniden başlatın (IIS'te uygulama havuzunu geri dönüştürün).</li>
+                <li><b>Anahtarı ayrıca yedekleyin</b> (kâğıda yazıp kasaya, ya da USB). Anahtar kaybolursa ya da değişirse kasadaki şifreler açılamaz.</li>
+                <li>Anahtarı git deposuna koymayın.</li>
+            </ol>
+            <div class="ym-ipucu">Bu sayfa her açılışta yeni bir rastgele anahtar önerir; birini seçip kullanın, sonra değiştirmeyin.</div>
+        </div>
+    </div>
+</div>

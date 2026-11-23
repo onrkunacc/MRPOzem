@@ -1,0 +1,81 @@
+﻿@using CRMOzem.Web.Areas.Admin.Models
+@model MatrisVm
+@{
+    ViewData["Title"] = "Yetki Tablosu";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="ym" style="max-width:none">
+    <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Roller ve Yetkiler</a>
+    <div class="ym-ust">
+        <div>
+            <h1>Yetki Tablosu</h1>
+            <p>Bütün roller ve sayfalar tek ekranda. Satır: sayfa, sütun: rol. Kişiye özel ayarlar kullanıcı ekranındadır.</p>
+        </div>
+    </div>
+
+    @if (TempData["Basari"] is string ok) { <div class="ym-bildirim"><i class="fe fe-check-circle"></i><span>@ok</span></div> }
+
+    <form asp-action="Matris" method="post" class="ym-kart" id="matrisForm">
+        <div class="ym-matris-kap">
+            <table class="ym-matris">
+                <thead>
+                    <tr>
+                        <th class="ym-matris-sayfa" style="vertical-align:bottom; text-align:left">Sayfa</th>
+                        @foreach (var r in Model.Roller)
+                        {
+                            <th class="ym-matris-dikey" title="@r.KullaniciSayisi kişi">
+                                <a asp-action="Index" asp-route-id="@r.Id" style="color:inherit"><span>@r.Ad</span></a>
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var m in Model.Moduller)
+                    {
+                        <tr class="ym-matris-modul">
+                            <td class="ym-matris-sayfa"><i class="fe @m.Ikon"></i> @m.Baslik</td>
+                            <td colspan="@Model.Roller.Count"></td>
+                        </tr>
+                        @foreach (var p in m.Sayfalar)
+                        {
+                            <tr>
+                                <td class="ym-matris-sayfa">@p.Baslik</td>
+                                @foreach (var r in Model.Roller)
+                                {
+                                    var deger = r.Id + "|" + p.Anahtar;
+                                    var kilitli = r.Yonetici && CRMOzem.Core.Yetki.SayfaKatalogu.YoneticiKilitliSayfalar.Contains(p.Anahtar);
+                                    <td>
+                                        <input type="checkbox" name="h" value="@deger" checked="@(kilitli || Model.Isaretli.Contains(deger))"
+                                               disabled="@kilitli" title="@(kilitli ? "Yönetici rolünden kaldırılamaz" : null)"
+                                               aria-label="@r.Ad — @p.Baslik" />
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="ym-yapiskan-alt">
+            <span class="ym-degisti" id="degisti"><i class="fe fe-edit-2"></i> Kaydedilmemiş değişiklik var</span>
+            <div class="ym-sag">
+                <a class="ym-btn" asp-action="Matris">Vazgeç</a>
+                <button type="submit" class="ym-btn ym-btn-ana"><i class="fe fe-check"></i> Tabloyu kaydet</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var form = document.getElementById('matrisForm'), d = document.getElementById('degisti'), g = false;
+            form.addEventListener('change', function () { d.classList.add('goster'); });
+            form.addEventListener('submit', function () { g = true; });
+            window.addEventListener('beforeunload', function (e) {
+                if (!g && d.classList.contains('goster')) { e.preventDefault(); e.returnValue = ''; }
+            });
+        })();
+    </script>
+}

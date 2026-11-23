@@ -1,0 +1,66 @@
+@model YenilemeListeVm
+@{
+    ViewData["Title"] = "Lisans ve Yenilemeler";
+    var bugun = DateTime.Today;
+    var tr = new System.Globalization.CultureInfo("tr-TR");
+}
+<div class="ym">
+    <div class="ym-ust">
+        <div><h1>Lisans ve Yenilemeler</h1><p>Lisans, alan adı, SSL, abonelik ve sözleşmelerin bitiş tarihleri. Yaklaşanlar Genel Bakış'ta uyarır.</p></div>
+        <div class="ym-ust-sag"><a class="ym-btn ym-btn-ana" asp-action="Ekle"><i class="fe fe-plus"></i> Yeni Kayıt</a></div>
+    </div>
+    <partial name="_ItSekmeler" />
+    <div class="ym-kart">
+        <form method="get" class="ym-arac">
+            <div class="ym-sekmeler" style="flex-wrap:wrap">
+                <a class="@(string.IsNullOrEmpty(Model.Tur) ? "aktif" : "")" asp-route-tur="" asp-route-pasif="@Model.PasifleriGoster">Tümü</a>
+                @foreach (var t in YenilemeTurleri.Hepsi)
+                {
+                    <a class="@(Model.Tur == t ? "aktif" : "")" asp-route-tur="@t" asp-route-pasif="@Model.PasifleriGoster">@t</a>
+                }
+            </div>
+            <label class="ym-soluk" style="margin:0 0 0 auto; display:flex; gap:.35rem; align-items:center">
+                <input type="checkbox" name="pasif" value="true" checked="@Model.PasifleriGoster" onchange="this.form.submit()" /> Kullanılmayanları da göster
+            </label>
+            <input type="hidden" name="tur" value="@Model.Tur" />
+        </form>
+        @if (Model.Kayitlar.Count == 0)
+        {
+            <div class="ym-bos"><i class="fe fe-refresh-cw"></i>Kayıt yok. Microsoft 365, antivirüs, alan adları, SSL sertifikaları, yedekleme aboneliği… gibi süresi dolan her şeyi ekleyin.</div>
+        }
+        else
+        {
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo">
+                    <thead><tr><th>Kalan</th><th>Ad</th><th>Bitiş</th><th class="ym-sayi-h">Tutar</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var y in Model.Kayitlar)
+                        {
+                            var kalan = y.KalanGun(bugun);
+                            var sinif = y.Pasif ? "ym-gun-pasif" : kalan < 0 ? "ym-gun-gecti" : kalan <= y.UyariGun ? "ym-gun-yakin" : "ym-gun-rahat";
+                            <tr style="@(y.Pasif ? "opacity:.6" : "")">
+                                <td><span class="ym-gun @sinif">@(y.Pasif ? "pasif" : kalan < 0 ? $"{-kalan} gün geçti" : kalan == 0 ? "bugün" : $"{kalan} gün")</span></td>
+                                <td>
+                                    <a class="ym-kisi-ad" style="color:var(--ym-yazi)" asp-action="Duzenle" asp-route-id="@y.Id">@y.Ad</a>
+                                    <div class="ym-kisi-alt">@y.Tur@(string.IsNullOrEmpty(y.Saglayici) ? "" : " · " + y.Saglayici)@(y.Adet.HasValue ? $" · {y.Adet} adet" : "")@(y.OtomatikYenileme ? " · otomatik yenilenir" : "")</div>
+                                </td>
+                                <td style="white-space:nowrap">@y.BitisTarihi.ToString("dd.MM.yyyy")</td>
+                                <td class="ym-sayi-h" style="white-space:nowrap">@(y.Tutar.HasValue ? y.Tutar.Value.ToString("N2", tr) + " " + y.ParaBirimi : "")</td>
+                                <td style="text-align:right; white-space:nowrap">
+                                    @if (!y.Pasif)
+                                    {
+                                        <form asp-action="Yenilendi" method="post" style="display:inline" onsubmit="return confirm('@y.Ad yenilendi olarak işaretlensin mi? Bitiş tarihi 1 yıl ileri alınır.');">
+                                            <input type="hidden" name="id" value="@y.Id" />
+                                            <button class="ym-btn ym-btn-kucuk" type="submit"><i class="fe fe-rotate-cw"></i> Yenilendi (+1 yıl)</button>
+                                        </form>
+                                    }
+                                    <a class="ym-btn ym-btn-kucuk ym-btn-sade" asp-action="Duzenle" asp-route-id="@y.Id">Düzenle</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

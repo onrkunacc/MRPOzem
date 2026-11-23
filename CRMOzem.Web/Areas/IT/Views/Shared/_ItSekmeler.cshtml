@@ -1,0 +1,13 @@
+@{
+    var c = ViewContext.RouteData.Values["controller"]?.ToString();
+    string A(string ad) => string.Equals(c, ad, StringComparison.OrdinalIgnoreCase) ? "aktif" : "";
+}
+<nav class="ym-sekmeler ym-it-sekme" aria-label="IT">
+    <a class="@A("Panel")" asp-area="IT" asp-controller="Panel" asp-action="Index"><i class="fe fe-grid"></i> Genel Bakış</a>
+    <a class="@A("Inventory")" asp-area="IT" asp-controller="Inventory" asp-action="Index"><i class="fe fe-monitor"></i> Cihazlar</a>
+    <a class="@A("Zimmet")" asp-area="IT" asp-controller="Zimmet" asp-action="Index"><i class="fe fe-users"></i> Zimmetler</a>
+    <a class="@A("Yenileme")" asp-area="IT" asp-controller="Yenileme" asp-action="Index"><i class="fe fe-refresh-cw"></i> Lisans ve Yenilemeler</a>
+    <a class="@A("Kasa")" asp-area="IT" asp-controller="Kasa" asp-action="Index"><i class="fe fe-lock"></i> Şifre Kasası</a>
+</nav>
+@if (TempData["Basari"] is string ok) { <div class="ym-bildirim"><i class="fe fe-check-circle"></i><span>@ok</span></div> }
+@if (TempData["Hata"] is string hata) { <div class="ym-bildirim ym-bildirim-hata"><i class="fe fe-alert-circle"></i><span>@hata</span></div> }

@@ -1,0 +1,145 @@
+@model ItPanelVm
+@{
+    ViewData["Title"] = "IT Genel Bakış";
+    var bugun = DateTime.Today;
+}
+<div class="ym">
+    <div class="ym-ust">
+        <div><h1>IT</h1><p>Cihazlar, zimmetler, yenilemeler ve şifreler tek yerde.</p></div>
+        <div class="ym-ust-sag">
+            <a class="ym-btn" asp-controller="Kasa" asp-action="Index"><i class="fe fe-lock"></i> Şifre Kasası</a>
+            <a class="ym-btn ym-btn-ana" asp-controller="Zimmet" asp-action="Ver"><i class="fe fe-log-in"></i> Zimmet Ver</a>
+        </div>
+    </div>
+    <partial name="_ItSekmeler" />
+
+    @if (!Model.KasaHazir)
+    {
+        <div class="ym-bildirim ym-bildirim-bilgi"><i class="fe fe-info"></i>
+            <span>Şifre kasası henüz kurulmadı. <a asp-controller="Kasa" asp-action="Kurulum">Kurulum adımına bakın</a> (tek satır ayar).</span></div>
+    }
+
+    <div class="ym-izgara ym-izgara-4" style="margin-bottom:1rem">
+        <a class="ym-kart ym-kpi" asp-controller="Inventory" asp-action="Index" style="text-decoration:none">
+            <div class="ym-kpi-ad">Cihaz</div><div class="ym-kpi-deger">@Model.CihazToplam</div>
+            <div class="ym-kpi-alt">@Model.Bosta boşta</div>
+        </a>
+        <a class="ym-kart ym-kpi" asp-controller="Zimmet" asp-action="Index" style="text-decoration:none">
+            <div class="ym-kpi-ad">Zimmette</div><div class="ym-kpi-deger">@Model.Zimmette</div>
+            <div class="ym-kpi-alt">@Model.ZimmetliKisi kişide</div>
+        </a>
+        <a class="ym-kart ym-kpi" asp-controller="Inventory" asp-action="Index" asp-route-durum="Repair" style="text-decoration:none">
+            <div class="ym-kpi-ad">Arızalı / serviste</div><div class="ym-kpi-deger">@Model.Arizali</div>
+            <div class="ym-kpi-alt">@(Model.Arizali == 0 ? "Sorun yok" : "Takip edin")</div>
+        </a>
+        <a class="ym-kart ym-kpi" asp-controller="Kasa" asp-action="Index" style="text-decoration:none">
+            <div class="ym-kpi-ad">Şifre kasası</div><div class="ym-kpi-deger">@Model.KasaKayit</div>
+            <div class="ym-kpi-alt">kayıt · yalnızca siz görürsünüz</div>
+        </a>
+    </div>
+
+    <div class="ym-izgara ym-izgara-2" style="margin-bottom:1rem">
+        <div class="ym-kart">
+            <div class="ym-kart-baslik"><h2>Yaklaşan yenilemeler</h2>
+                <a class="ym-sag ym-btn ym-btn-kucuk ym-btn-sade" asp-controller="Yenileme" asp-action="Index">Tümü <i class="fe fe-arrow-right"></i></a></div>
+            @if (Model.YaklasanYenilemeler.Count == 0)
+            {
+                <div class="ym-bos"><i class="fe fe-check-circle"></i>Yakın zamanda biten lisans, alan adı ya da sertifika yok.</div>
+            }
+            else
+            {
+                <ul class="ym-satir-liste">
+                    @foreach (var y in Model.YaklasanYenilemeler)
+                    {
+                        var kalan = y.KalanGun(bugun);
+                        <li>
+                            <span class="ym-gun @(kalan < 0 ? "ym-gun-gecti" : kalan <= 7 ? "ym-gun-gecti" : "ym-gun-yakin")">@(kalan < 0 ? $"{-kalan} gün geçti" : kalan == 0 ? "bugün" : $"{kalan} gün")</span>
+                            <div style="min-width:0">
+                                <div class="ym-kisi-ad">@y.Ad</div>
+                                <div class="ym-kisi-alt">@y.Tur@(string.IsNullOrEmpty(y.Saglayici) ? "" : " · " + y.Saglayici) · @y.BitisTarihi.ToString("dd.MM.yyyy")</div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+
+        <div class="ym-kart">
+            <div class="ym-kart-baslik"><h2>Son 30 gün zimmet hareketleri</h2>
+                <a class="ym-sag ym-btn ym-btn-kucuk ym-btn-sade" asp-controller="Zimmet" asp-action="Hareketler">Tümü <i class="fe fe-arrow-right"></i></a></div>
+            @if (Model.SonHareketler.Count == 0)
+            {
+                <div class="ym-bos"><i class="fe fe-activity"></i>Hareket yok.</div>
+            }
+            else
+            {
+                <ul class="ym-satir-liste">
+                    @foreach (var h in Model.SonHareketler)
+                    {
+                        <li>
+                            <span class="ym-cip @(h.Iade ? "" : "ym-cip-yonetici")">@(h.Iade ? "İade" : "Verildi")</span>
+                            <div style="min-width:0">
+                                <a class="ym-kisi-ad" style="color:var(--ym-yazi)" asp-controller="Zimmet" asp-action="Kisi" asp-route-id="@h.AssigneeId">@h.Kisi</a>
+                                <div class="ym-kisi-alt">@h.Cihaz.Category · @ItMetin.CihazAdi(h.Cihaz)</div>
+                            </div>
+                            <span class="ym-sag ym-soluk" style="font-size:.8rem">@ItMetin.Yerel(h.ZamanUtc)</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+
+    <div class="ym-izgara ym-izgara-2">
+        <div class="ym-kart">
+            <div class="ym-kart-baslik"><h2>Kategoriye göre</h2></div>
+            @if (Model.Kategoriler.Count == 0)
+            {
+                <div class="ym-bos"><i class="fe fe-monitor"></i>Henüz cihaz yok. <a asp-controller="Inventory" asp-action="Ekle">Cihaz ekleyin</a>.</div>
+            }
+            else
+            {
+                <ul class="ym-satir-liste">
+                    @foreach (var k in Model.Kategoriler)
+                    {
+                        var oran = k.Toplam == 0 ? 0 : (int)Math.Round(k.Zimmette * 100.0 / k.Toplam);
+                        <li style="display:block">
+                            <div style="display:flex; gap:.6rem; align-items:baseline">
+                                <a class="ym-kisi-ad" style="color:var(--ym-yazi)" asp-controller="Inventory" asp-action="Index" asp-route-kategori="@k.Kategori">@k.Kategori</a>
+                                <span class="ym-sag ym-soluk" style="font-size:.8rem">@k.Zimmette / @k.Toplam zimmette</span>
+                            </div>
+                            <div style="height:6px; border-radius:6px; background:var(--ym-zemin); margin-top:.4rem; overflow:hidden">
+                                <div style="height:100%; width:@(oran)%; background:var(--ym-vurgu)"></div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+
+        <div class="ym-kart">
+            <div class="ym-kart-baslik"><h2>Garantisi biten / bitecek</h2><span class="ym-sag ym-soluk" style="font-size:.78rem">son 30 gün · önümüzdeki 60 gün</span></div>
+            @if (Model.GarantisiBitenler.Count == 0)
+            {
+                <div class="ym-bos"><i class="fe fe-shield"></i>Garantisi yaklaşan cihaz yok. (Cihaz kaydına garanti bitiş tarihi girerseniz burada görünür.)</div>
+            }
+            else
+            {
+                <ul class="ym-satir-liste">
+                    @foreach (var a in Model.GarantisiBitenler)
+                    {
+                        var kalan = (a.GarantiBitis!.Value.Date - bugun).Days;
+                        <li>
+                            <span class="ym-gun @(kalan < 0 ? "ym-gun-gecti" : "ym-gun-yakin")">@(kalan < 0 ? "bitti" : $"{kalan} gün")</span>
+                            <div style="min-width:0">
+                                <a class="ym-kisi-ad" style="color:var(--ym-yazi)" asp-controller="Inventory" asp-action="Detay" asp-route-id="@a.Id">@ItMetin.CihazAdi(a)</a>
+                                <div class="ym-kisi-alt">@a.Category@(a.SerialNumber == null ? "" : " · SN " + a.SerialNumber)</div>
+                            </div>
+                            <span class="ym-sag ym-soluk" style="font-size:.8rem">@a.GarantiBitis.Value.ToString("dd.MM.yyyy")</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+</div>

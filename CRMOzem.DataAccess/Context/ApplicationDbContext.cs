@@ -64,6 +64,12 @@ namespace CRMOzem.DataAccess.Context
         public DbSet<BirimFiyatKarsilastirma> BirimFiyatKarsilastirmalari { get; set; }
         public DbSet<BirimFiyatSatir> BirimFiyatSatirlari { get; set; }
         public DbSet<BirimFiyatSonuc> BirimFiyatSonuclari { get; set; }
+        public DbSet<RolSayfaYetkisi> RolSayfaYetkileri { get; set; } = null!;
+        public DbSet<KullaniciSayfaYetkisi> KullaniciSayfaYetkileri { get; set; } = null!;
+        public DbSet<YetkiTohumu> YetkiTohumlari { get; set; } = null!;
+        public DbSet<CRMOzem.Core.BilgiIslem.KasaKaydi> KasaKayitlari { get; set; } = null!;
+        public DbSet<CRMOzem.Core.BilgiIslem.KasaErisim> KasaErisimleri { get; set; } = null!;
+        public DbSet<CRMOzem.Core.BilgiIslem.ItYenileme> ItYenilemeleri { get; set; } = null!;
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options)
         {
 
@@ -165,6 +171,42 @@ namespace CRMOzem.DataAccess.Context
             {
                 e.HasOne(x => x.Asset).WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
                 e.HasIndex(x => new { x.AssetId, x.ReturnedAtUtc });
+
+                // Bir cihaz aynı anda yalnızca BİR açık zimmette olabilir —
+                // çift kayıt veritabanı seviyesinde de engellenir.
+                e.HasIndex(x => x.AssetId)
+                 .IsUnique()
+                 .HasFilter("[ReturnedAtUtc] IS NULL")
+                 .HasDatabaseName("UX_AssignmentItems_AcikZimmet");
+            });
+
+            // Kişiye özel sayfa yetkileri (rolün üstüne aç / kapat)
+            builder.Entity<KullaniciSayfaYetkisi>(e =>
+            {
+                e.ToTable("KullaniciSayfaYetkileri", "ozem");
+                e.HasIndex(x => new { x.UserId, x.SayfaAnahtari }).IsUnique();
+                e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            builder.Entity<YetkiTohumu>().ToTable("YetkiTohumlari", "ozem");
+
+            // ── IT: şifre kasası ve yenilemeler ──
+            builder.Entity<CRMOzem.Core.BilgiIslem.KasaKaydi>(e =>
+            {
+                e.ToTable("KasaKayitlari", "ozem");
+                e.HasIndex(x => x.SahipUserId);
+                e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.SahipUserId).OnDelete(DeleteBehavior.Cascade);
+            });
+            builder.Entity<CRMOzem.Core.BilgiIslem.KasaErisim>(e =>
+            {
+                e.ToTable("KasaErisimleri", "ozem");
+                e.HasIndex(x => new { x.KasaKaydiId, x.ZamanUtc });
+                e.HasOne<CRMOzem.Core.BilgiIslem.KasaKaydi>().WithMany().HasForeignKey(x => x.KasaKaydiId).OnDelete(DeleteBehavior.Cascade);
+            });
+            builder.Entity<CRMOzem.Core.BilgiIslem.ItYenileme>(e =>
+            {
+                e.ToTable("ItYenilemeleri", "ozem");
+                e.HasIndex(x => x.BitisTarihi);
             });
 
             builder.Entity<Document>(e => e.HasIndex(x => x.AssignmentId));
@@ -525,6 +567,17 @@ namespace CRMOzem.DataAccess.Context
 
                 e.HasIndex(x => new { x.KarsilastirmaId, x.Durum });
                 e.HasIndex(x => new { x.KarsilastirmaId, x.DikkatGerektiriyor });
+            });
+
+            // Rol → sayfa yetkileri (Yönetim → Roller ve Yetkiler)
+            builder.Entity<RolSayfaYetkisi>(e =>
+            {
+                e.ToTable("RolSayfaYetkileri", "ozem");
+                e.HasIndex(x => new { x.RoleId, x.SayfaAnahtari }).IsUnique();
+                e.HasOne<Microsoft.AspNetCore.Identity.IdentityRole>()
+                 .WithMany()
+                 .HasForeignKey(x => x.RoleId)
+                 .OnDelete(DeleteBehavior.Cascade);
             });
 
         }

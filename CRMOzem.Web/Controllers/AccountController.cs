@@ -14,13 +14,16 @@ namespace CRMOzem.Web.Controllers
         private readonly SignInManager<ApplicationUser> _signInManager;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly Business.Interfaces.IEmailSender _emailSender;
+        private readonly IYetkiService _yetki;
 
         public AccountController(
             IUserService userService,
             SignInManager<ApplicationUser> signInManager,
             UserManager<ApplicationUser> userManager,
-            Business.Interfaces.IEmailSender emailSender)
+            Business.Interfaces.IEmailSender emailSender,
+            IYetkiService yetki)
         {
+            _yetki = yetki;
             _userService = userService;
             _signInManager = signInManager;
             _userManager = userManager;
@@ -90,34 +93,8 @@ namespace CRMOzem.Web.Controllers
                 return RedirectToAction("Login");
             }
 
-            // Rol bazlı landing — Program.cs middleware ile UYUMLU TUTULDU
-            if (roles.Contains("Yönetici"))
-                return Redirect("/Admin/Admin/Index");
-            if (roles.Contains("Muhasebe"))
-                return Redirect("/Muhasebe/Cari/Index");
-            if (roles.Contains("KotaTakip"))
-                return Redirect("/Finans/Kota/Index");
-            if (roles.Contains("İnsan Kaynakları"))
-                return Redirect("/InsanKaynaklari/Leave/Index");
-            if (roles.Contains("İstatistik") || roles.Contains("İstatistikYonetici")
-                || roles.Contains("İstatistikGiris") || roles.Contains("DepoGiris")
-                || roles.Contains("IstatistikRapor") || roles.Contains("IstatistikGoruntule"))
-                return Redirect("/Istatistik/Dashboard/Index");
-            if (roles.Contains("İhale") || roles.Contains("IhaleYonetici")
-                || roles.Contains("IhaleGiris") || roles.Contains("IhaleGoruntule"))
-                return Redirect("/Ihale/Ihale/Index");
-            if (roles.Contains("Evrak"))
-                return Redirect("/Evrak/Document/Index");
-            if (roles.Contains("IT"))
-                return Redirect("/IT/Inventory/Index");
-            if (roles.Contains("Aplikasyon"))
-                return Redirect("/Istatistik/Report/Index");
-            if (roles.Contains("Lojistik"))
-                return Redirect("/Lojistik/Dashboard/Index");
-            if(roles.Contains("Birim"))
-                return Redirect("/BirimFiyat/Karsilastirma/Index");
-
-            return RedirectToAction("Index", "Home");
+            // Giriş sayfası yetki tablosundan gelir (Program.cs'teki yönlendirmeyle aynı kaynak)
+            return Redirect(await _yetki.GirisAdresiAsync(user.Id));
         }
 
         public IActionResult Register()

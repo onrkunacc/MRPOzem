@@ -135,6 +135,10 @@ builder.Services.AddScoped<ILeaveBelgeService, LeaveBelgeService>();
 builder.Services.AddHttpClient<IKurSaglayici, TcmbKurSaglayici>();
 builder.Services.AddScoped<IBirimFiyatExcelOkuyucu, BirimFiyatExcelOkuyucu>();
 builder.Services.AddScoped<IBirimFiyatService, BirimFiyatService>();
+
+// Sayfa yetkileri — Yönetim → Roller ve Yetkiler (rol başına sayfa işaretleme)
+builder.Services.AddScoped<IYetkiService, YetkiService>();
+builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, CRMOzem.Web.Yetki.SayfaYetkiHandler>();
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient();
 
@@ -165,7 +169,11 @@ builder.Services.Configure<Microsoft.AspNetCore.Mvc.MvcOptions>(options =>
 });
 
 //  MVC ve Razor Pages
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews(options =>
+{
+    // İşaretlenmemiş sayfayı kilitler (adres elle yazılsa da açılmaz)
+    options.Filters.Add<CRMOzem.Web.Yetki.SayfaKilidiFiltresi>();
+});
 builder.Services.AddRazorPages();
 
 var app = builder.Build();
@@ -183,6 +191,7 @@ using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
     await RoleSeeder.SeedRoleAsync(services);
+    await YetkiSeeder.SeedAsync(services);   // yetki tablosu boşsa bugünkü erişimle doldurur
     await UserSeeder.SeedUsersAsync(services);
     await TedarikciSeeder.SeedAsync(services);
     await LeaveSeeder.SeedAsync(services);
@@ -205,7 +214,6 @@ app.UseStaticFiles();
 app.UseRouting();
 
 app.UseAuthentication();
-app.UseAuthorization();
 
 
 app.Use(async (context, next) =>
@@ -247,32 +255,6 @@ app.Use(async (context, next) =>
         }
 
         var roles = await userManager.GetRolesAsync(user);
-
-        // Rol bazlı landing — AccountController.Login POST ile UYUMLU TUTULDU
-        if (roles.Contains("Yönetici"))
-        { context.Response.Redirect("/Admin/Admin/Index"); return; }
-        if (roles.Contains("Muhasebe"))
-        { context.Response.Redirect("/Muhasebe/Cari/Index"); return; }
-        if (roles.Contains("IT"))
-        { context.Response.Redirect("/IT/Inventory/Index"); return; }
-        if (roles.Contains("Lojistik"))
-        { context.Response.Redirect("/Lojistik/Dashboard/Index"); return; }
-        if (roles.Contains("KotaTakip"))
-        { context.Response.Redirect("/Finans/Kota/Index"); return; }
-        if (roles.Contains("İstatistik") || roles.Contains("İstatistikYonetici")
-            || roles.Contains("İstatistikGiris") || roles.Contains("DepoGiris")
-            || roles.Contains("IstatistikRapor") || roles.Contains("IstatistikGoruntule"))
-        { context.Response.Redirect("/Istatistik/Dashboard/Index"); return; }
-        if (roles.Contains("İhale") || roles.Contains("IhaleYonetici")
-            || roles.Contains("IhaleGiris") || roles.Contains("IhaleGoruntule"))
-        { context.Response.Redirect("/Ihale/Ihale/Index"); return; }
-        if (roles.Contains("Evrak"))
-        { context.Response.Redirect("/Evrak/Document/Index"); return; }
-        if (roles.Contains("İnsan Kaynakları"))
-        { context.Response.Redirect("/InsanKaynaklari/Leave/Index"); return; }
-        if (roles.Contains("Aplikasyon"))
-        { context.Response.Redirect("/Istatistik/Report/Index"); return; }
-
         if (roles.Count == 0)
         {
             await context.SignOutAsync();
@@ -280,11 +262,37 @@ app.Use(async (context, next) =>
             return;
         }
 
-        // Diğer rol kombinasyonları → Home/Index'te kalsın (varsayılan)
+        // Giriş sayfası artık yetki tablosundan: kullanıcının açık sayfalarından
+        // rolüne uygun olanı (Yönetici → Yönetim ana sayfası).
+        var yetki = context.RequestServices.GetRequiredService<IYetkiService>();
+
+        // Ana Sayfa (/Home, /Home/Index) bilerek açıldıysa ve kişinin Ana Sayfa
+        // yetkisi varsa orada kalır — menüdeki "Ana Sayfa" başka modüle atmaz.
+        // Yalnızca kök adres ("/") ya da Ana Sayfa yetkisi olmayan kişi yönlendirilir.
+        if (path != "/")
+        {
+            var y = await yetki.KullaniciAsync(user.Id);
+            if (y.Acik("kisisel.anasayfa"))
+            {
+                await next();
+                return;
+            }
+        }
+
+        var hedef = await yetki.GirisAdresiAsync(user.Id);
+        if (!string.Equals(hedef, context.Request.Path.Value, StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.Redirect(hedef);
+            return;
+        }
     }
 
     await next();
 });
+
+// Yetkilendirme, giriş yönlendirmesinden SONRA: "/" adresine gelen kişi
+// önce kendi giriş sayfasına yönlendirilir, Home'un rol kuralına takılmaz.
+app.UseAuthorization();
 
 app.UseEndpoints(endpoints =>
 {

@@ -1,0 +1,114 @@
+@model CihazDetayVm
+@{
+    var a = Model.Cihaz;
+    ViewData["Title"] = ItMetin.CihazAdi(a);
+    var aktif = Model.Aktif;
+}
+<div class="ym" style="max-width:1000px">
+    <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Cihazlar</a>
+    <div class="ym-ust">
+        <div>
+            <h1>@ItMetin.CihazAdi(a)</h1>
+            <p>@a.Category · <span class="ym-durum @ItMetin.DurumSinif(a.Status)">@ItMetin.Durum(a.Status)</span></p>
+        </div>
+        <div class="ym-ust-sag">
+            <a class="ym-btn" asp-action="Duzenle" asp-route-id="@a.Id"><i class="fe fe-edit-2"></i> Düzenle</a>
+            @if (aktif == null && a.Status != AssetStatus.Retired)
+            {
+                <a class="ym-btn ym-btn-ana" asp-controller="Zimmet" asp-action="Ver" asp-route-cihaz="@a.Id"><i class="fe fe-log-in"></i> Zimmet ver</a>
+            }
+        </div>
+    </div>
+    <partial name="_ItSekmeler" />
+
+    <div class="ym-izgara ym-izgara-2" style="margin-bottom:1rem">
+        <div class="ym-kart">
+            <div class="ym-kart-baslik"><h2>Bilgiler</h2></div>
+            <div class="ym-kart-ic">
+                <dl class="ym-tanim">
+                    <dt>Seri no</dt><dd class="ym-kod">@(a.SerialNumber ?? "—")</dd>
+                    <dt>Demirbaş no</dt><dd class="ym-kod">@(a.InventoryTag ?? "—")</dd>
+                    @if (a.ImeiNo != null) { <dt>IMEI</dt><dd class="ym-kod">@a.ImeiNo</dd> }
+                    @if (a.BarcodeNo != null) { <dt>Barkod</dt><dd class="ym-kod">@a.BarcodeNo</dd> }
+                    <dt>Konum</dt><dd>@(a.Konum ?? "—")</dd>
+                    <dt>Alış</dt><dd>@(a.AlisTarihi?.ToString("dd.MM.yyyy") ?? "—")</dd>
+                    <dt>Garanti bitiş</dt><dd>@(a.GarantiBitis?.ToString("dd.MM.yyyy") ?? "—")</dd>
+                    <dt>Kayıt</dt><dd>@ItMetin.Yerel(a.CreatedAtUtc)</dd>
+                    @if (!string.IsNullOrWhiteSpace(a.Notlar)) { <dt>Not</dt><dd style="white-space:pre-line">@a.Notlar</dd> }
+                </dl>
+            </div>
+        </div>
+
+        <div class="ym-kart">
+            <div class="ym-kart-baslik"><h2>Şu an</h2></div>
+            <div class="ym-kart-ic">
+                @if (aktif != null)
+                {
+                    <div class="ym-etiket-kucuk">Zimmette</div>
+                    <div style="font-size:1.1rem; font-weight:700; margin:.2rem 0">
+                        <a style="color:var(--ym-yazi)" asp-controller="Zimmet" asp-action="Kisi" asp-route-id="@aktif.AssigneeId">@aktif.Kisi</a>
+                    </div>
+                    <div class="ym-soluk">@ItMetin.Yerel(aktif.VerilisUtc) tarihinden beri · @ItMetin.Sure(aktif.VerilisUtc)</div>
+                    <form asp-controller="Zimmet" asp-action="Iade" method="post" style="margin-top:1rem; display:flex; gap:.5rem; flex-wrap:wrap; align-items:center"
+                          onsubmit="return confirm('Cihaz iade alınsın mı?');">
+                        <input type="hidden" name="itemId" value="@aktif.ItemId" />
+                        <input type="hidden" name="donus" value="@Url.Action("Detay", new { id = a.Id })" />
+                        <input class="ym-girdi" name="durum" placeholder="İade durumu (sağlam, çizik…)" style="flex:1 1 200px" />
+                        <label class="ym-soluk" style="margin:0; display:flex; gap:.3rem; align-items:center"><input type="checkbox" name="ariza" value="true" /> Arızalı geldi</label>
+                        <button class="ym-btn ym-btn-ana" type="submit">İade al</button>
+                    </form>
+                }
+                else
+                {
+                    <div class="ym-etiket-kucuk">Durum</div>
+                    <div style="font-size:1.1rem; font-weight:700; margin:.2rem 0 1rem">@ItMetin.Durum(a.Status)@(a.Konum != null ? " · " + a.Konum : "")</div>
+                    <div style="display:flex; gap:.4rem; flex-wrap:wrap">
+                        @foreach (var d in new[] { AssetStatus.Available, AssetStatus.Repair, AssetStatus.Retired }.Where(x => x != a.Status))
+                        {
+                            <form asp-action="Durum" method="post">
+                                <input type="hidden" name="id" value="@a.Id" /><input type="hidden" name="durum" value="@d" />
+                                <button class="ym-btn ym-btn-kucuk" type="submit">@(d == AssetStatus.Available ? "Boşta yap" : d == AssetStatus.Repair ? "Arızalı / servise" : "Hurdaya çıkar")</button>
+                            </form>
+                        }
+                        @if (Model.Gecmis.Count == 0)
+                        {
+                            <form asp-action="Sil" method="post" onsubmit="return confirm('Cihaz kaydı silinsin mi?');">
+                                <input type="hidden" name="id" value="@a.Id" />
+                                <button class="ym-btn ym-btn-kucuk ym-btn-tehlike ym-btn-sade" type="submit"><i class="fe fe-trash-2"></i> Sil</button>
+                            </form>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="ym-kart">
+        <div class="ym-kart-baslik"><h2>Zimmet geçmişi</h2><span class="ym-sag ym-soluk" style="font-size:.8rem">@Model.Gecmis.Count kayıt</span></div>
+        @if (Model.Gecmis.Count == 0)
+        {
+            <div class="ym-bos"><i class="fe fe-clock"></i>Bu cihaz hiç zimmetlenmedi.</div>
+        }
+        else
+        {
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo">
+                    <thead><tr><th>Kişi</th><th>Verildi</th><th>İade</th><th>Süre</th><th>Durum</th></tr></thead>
+                    <tbody>
+                        @foreach (var g in Model.Gecmis)
+                        {
+                            <tr>
+                                <td><a style="color:var(--ym-yazi); font-weight:600" asp-controller="Zimmet" asp-action="Kisi" asp-route-id="@g.AssigneeId">@g.Kisi</a>
+                                    @if (g.KisiUnvan != null) { <div class="ym-kisi-alt">@g.KisiUnvan</div> }</td>
+                                <td>@ItMetin.Yerel(g.VerilisUtc)</td>
+                                <td>@(g.IadeUtc.HasValue ? ItMetin.Yerel(g.IadeUtc.Value) : "")@if (!g.IadeUtc.HasValue) { <span class="ym-durum ym-durum-zimmet">Hâlâ kişide</span> }</td>
+                                <td>@ItMetin.Sure(g.VerilisUtc, g.IadeUtc)</td>
+                                <td class="ym-soluk" style="font-size:.82rem">@g.TeslimDurumu@(g.IadeDurumu != null ? " → " + g.IadeDurumu : "")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

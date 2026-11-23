@@ -1,0 +1,135 @@
+@model KasaListeVm
+@{ ViewData["Title"] = "Şifre Kasası"; }
+<div class="ym">
+    <div class="ym-ust">
+        <div><h1>Şifre Kasası</h1><p>@Model.Toplam kayıt · yalnızca siz görürsünüz. Şifreyle de arayabilirsiniz: elinizdeki bir şifreyi yazın, nereye ait olduğunu bulun.</p></div>
+        <div class="ym-ust-sag">
+            <form asp-action="Kilitle" method="post"><button class="ym-btn" type="submit"><i class="fe fe-lock"></i> Kilitle</button></form>
+            <a class="ym-btn ym-btn-ana" asp-action="Ekle" asp-route-tur="@Model.Tur"><i class="fe fe-plus"></i> Yeni Kayıt</a>
+        </div>
+    </div>
+    <partial name="_ItSekmeler" />
+
+    <form method="get" style="margin-bottom:.8rem">
+        <input type="hidden" name="tur" value="@Model.Tur" />
+        <div class="ym-arama-buyuk">
+            <i class="fe fe-search"></i>
+            <input type="search" name="q" value="@Model.Q" placeholder="Başlık, IP, adres, kullanıcı adı, not… ya da şifrenin kendisi" autofocus autocomplete="off" spellcheck="false" aria-label="Kasada ara" />
+        </div>
+    </form>
+
+    <div class="ym-sekmeler" style="flex-wrap:wrap; margin-bottom:.8rem">
+        <a class="@(string.IsNullOrEmpty(Model.Tur) ? "aktif" : "")" asp-route-tur="" asp-route-q="@Model.Q">Tümü <span class="ym-soluk">@Model.Toplam</span></a>
+        @foreach (var t in KasaTurleri.Hepsi.Where(t => Model.TurSayilari.ContainsKey(t.Ad)))
+        {
+            <a class="@(Model.Tur == t.Ad ? "aktif" : "")" asp-route-tur="@t.Ad" asp-route-q="@Model.Q"><i class="fe @t.Ikon"></i> @t.Ad <span class="ym-soluk">@Model.TurSayilari[t.Ad]</span></a>
+        }
+    </div>
+
+    <div class="ym-kart">
+        @if (Model.Satirlar.Count == 0)
+        {
+            <div class="ym-bos"><i class="fe fe-key"></i>@(string.IsNullOrEmpty(Model.Q) ? "Kasa boş. Sunucu, e-posta, router, panel şifrelerinizi ekleyin." : $"\"{Model.Q}\" için kayıt yok.")</div>
+        }
+        @foreach (var s in Model.Satirlar)
+        {
+            var k = s.Kayit;
+            <div class="ym-kasa-satir" data-id="@k.Id">
+                <span class="ym-kasa-ikon"><i class="fe @KasaTurleri.Ikon(k.Tur)"></i></span>
+                <div class="ym-kasa-alan">
+                    <a class="ym-kisi-ad" style="color:var(--ym-yazi)" asp-action="Duzenle" asp-route-id="@k.Id">@(k.Favori ? "★ " : "")@k.Baslik</a>
+                    @if (s.SifreEslesti) { <span class="ym-eslesme">şifre eşleşti</span> }
+                    @if (s.NotEslesti) { <span class="ym-eslesme">notta geçiyor</span> }
+                    <span class="ym-kisi-alt">@k.Tur@(string.IsNullOrEmpty(k.Etiketler) ? "" : " · " + k.Etiketler)</span>
+                </div>
+                <div class="ym-kasa-alan ym-kasa-gizle">
+                    @if (!string.IsNullOrEmpty(k.Adres))
+                    {
+                        <span class="ym-kod" title="@k.Adres">@k.Adres</span>
+                    }
+                    @if (!string.IsNullOrEmpty(k.KullaniciAdi))
+                    {
+                        <span class="ym-kisi-alt" title="Kullanıcı adı"><i class="fe fe-user" style="font-size:.7rem"></i> @k.KullaniciAdi
+                            <button type="button" class="ym-ikon-btn" style="width:22px;height:22px" data-kopyala-metin="@k.KullaniciAdi" title="Kullanıcı adını kopyala"><i class="fe fe-copy" style="font-size:.75rem"></i></button></span>
+                    }
+                </div>
+                <div class="ym-sifre">
+                    @if (s.SifreVar)
+                    {
+                        <code data-gizli>••••••••••</code>
+                        <button type="button" class="ym-ikon-btn" data-goster="@k.Id" title="Göster"><i class="fe fe-eye"></i></button>
+                        <button type="button" class="ym-ikon-btn" data-kopyala="@k.Id" title="Kopyala"><i class="fe fe-copy"></i></button>
+                    }
+                    else
+                    {
+                        <span class="ym-soluk" style="font-size:.8rem">şifre yok</span>
+                    }
+                </div>
+                <div style="white-space:nowrap">
+                    @if (s.NotVar) { <button type="button" class="ym-ikon-btn" data-not="@k.Id" title="Notu göster"><i class="fe fe-file-text"></i></button> }
+                    <a class="ym-ikon-btn" asp-action="Gecmis" asp-route-id="@k.Id" title="Erişim geçmişi"><i class="fe fe-clock"></i></a>
+                    <a class="ym-ikon-btn" asp-action="Duzenle" asp-route-id="@k.Id" title="Düzenle"><i class="fe fe-edit-2"></i></a>
+                </div>
+                <div class="ym-not-alan" hidden style="grid-column:2 / -1; white-space:pre-wrap; font-size:.85rem; background:var(--ym-zemin); border-radius:8px; padding:.6rem .8rem"></div>
+            </div>
+        }
+    </div>
+    <div class="ym-ipucu" style="margin-top:.6rem">Her gösterme ve kopyalama, kaydın erişim geçmişine yazılır. Kopyalanan şifre 30 sn sonra panodan silinir.</div>
+</div>
+
+@Html.AntiForgeryToken()
+@section Scripts {
+<script>
+(function () {
+    var token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+    var url = '@Url.Action("Goster")';
+
+    function iste(id, alan, islem) {
+        var fd = new FormData();
+        fd.append('id', id); fd.append('alan', alan); fd.append('islem', islem);
+        fd.append('__RequestVerificationToken', token);
+        return fetch(url, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (r) { return r.json().then(function (d) { if (!r.ok || !d.ok) throw new Error(d.mesaj || 'Açılamadı'); return d.deger; }); });
+    }
+    function bildir(m) {
+        var t = document.createElement('div');
+        t.textContent = m;
+        t.style.cssText = 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1d2b36;color:#fff;padding:.6rem 1rem;border-radius:8px;z-index:9999;font-size:.88rem';
+        document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2200);
+    }
+    function panoya(metin) {
+        return navigator.clipboard.writeText(metin).then(function () {
+            setTimeout(function () { navigator.clipboard.readText().then(function (x) { if (x === metin) navigator.clipboard.writeText(''); }).catch(function () { }); }, 30000);
+        });
+    }
+
+    document.querySelectorAll('[data-goster]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var code = b.parentElement.querySelector('code');
+            if (code.dataset.acik === '1') { code.textContent = '••••••••••'; code.dataset.acik = '0'; b.innerHTML = '<i class="fe fe-eye"></i>'; return; }
+            iste(b.dataset.goster, 'sifre', 'Görüntüleme').then(function (d) {
+                code.textContent = d; code.dataset.acik = '1'; b.innerHTML = '<i class="fe fe-eye-off"></i>';
+                setTimeout(function () { if (code.dataset.acik === '1') { code.textContent = '••••••••••'; code.dataset.acik = '0'; b.innerHTML = '<i class="fe fe-eye"></i>'; } }, 20000);
+            }).catch(function (e) { bildir(e.message); });
+        });
+    });
+    document.querySelectorAll('[data-kopyala]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            iste(b.dataset.kopyala, 'sifre', 'Kopyalama').then(panoya).then(function () { bildir('Şifre kopyalandı'); }).catch(function (e) { bildir(e.message); });
+        });
+    });
+    document.querySelectorAll('[data-kopyala-metin]').forEach(function (b) {
+        b.addEventListener('click', function () { panoya(b.dataset.kopyalaMetin).then(function () { bildir('Kullanıcı adı kopyalandı'); }); });
+    });
+    document.querySelectorAll('[data-not]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var alan = b.closest('.ym-kasa-satir').querySelector('.ym-not-alan');
+            if (!alan.hidden) { alan.hidden = true; alan.textContent = ''; return; }
+            iste(b.dataset.not, 'not', 'Görüntüleme').then(function (d) { alan.textContent = d; alan.hidden = false; }).catch(function (e) { bildir(e.message); });
+        });
+    });
+    // Kilit süresi dolunca sayfayı yenile (kilit ekranına düşer)
+    setTimeout(function () { location.reload(); }, 15 * 60 * 1000 + 2000);
+})();
+</script>
+}

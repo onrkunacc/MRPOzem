@@ -17,6 +17,8 @@
     <link rel="stylesheet" href="~/tinydash-master/light/css/quill.snow.css" />
     <link rel="stylesheet" href="~/tinydash-master/light/css/daterangepicker.css" />
     <link rel="stylesheet" href="~/css/custom.css" asp-append-version="true">
+    <link rel="stylesheet" href="~/css/yonetim.css" asp-append-version="true">
+    <script>try { document.documentElement.setAttribute('data-tema', localStorage.getItem('mode') || 'light'); } catch (e) { }</script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
     <link rel="manifest" href="/app.webmanifest">
     <link rel="shortcut icon" href="~/favicon/ozemLogo.ico" />
@@ -56,47 +58,9 @@
         <aside class="sidebar-left border-right bg-white shadow" id="leftSidebar" data-simplebar>
             <nav class="vertnav navbar navbar-light">
 
-                @{
-                    // Logo tıklanınca hangi dashboard?
-                    // Öncelik: İstatistik → Istatistik/Dashboard/Index
-                    // Yönetici/Admin → Admin/Index
-                    // Muhasebe → Muhasebe/Cari/Index
-                    // Aksi halde Home/Index
-                    var logoArea = "";
-                    var logoController = "Home";
-                    var logoAction = "Index";
-
-                    if (User.IsInRole("İstatistik"))
-                    {
-                        logoArea = "Istatistik";
-                        logoController = "Dashboard";
-                        logoAction = "Index";
-                    }
-                    else if (User.IsInRole("Yönetici") || User.IsInRole("Admin"))
-                    {
-                        logoArea = "Admin";
-                        logoController = "Admin";
-                        logoAction = "Index";
-                    }
-                    else if (User.IsInRole("Muhasebe"))
-                    {
-                        logoArea = "Muhasebe";
-                        logoController = "Cari";
-                        logoAction = "Index";
-                    }
-                    else if(User.IsInRole("İnsan Kaynakları"))
-                    {
-                        logoArea = "InsanKaynaklari";
-                        logoController = "Leave";
-                        logoAction = "Index";
-                    }
-                }
-
                 <div class="w-100 mb-4 d-flex justify-content-center">
-                    <a class="navbar-brand mt-2 flex-fill text-center"
-                       asp-area="@logoArea"
-                       asp-controller="@logoController"
-                       asp-action="@logoAction">
+                    @* Logo → kişinin giriş sayfası (yetkilerine göre, Program.cs yönlendirir) *@
+                    <a class="navbar-brand mt-2 flex-fill text-center" href="/">
                         <img src="~/tinydash-master/light/assets/images/ozemLogo2.png"
                              alt="CRMozem"
                              class="sidebar-logo" />

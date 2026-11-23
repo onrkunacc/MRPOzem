@@ -1,0 +1,43 @@
+@model HareketListeVm
+@{ ViewData["Title"] = "Zimmet Hareketleri"; }
+<div class="ym">
+    <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Zimmetler</a>
+    <div class="ym-ust"><div><h1>Zimmet Hareketleri</h1><p>Verilen ve iade alınan her cihaz, tarih sırasıyla.</p></div></div>
+    <partial name="_ItSekmeler" />
+    <div class="ym-kart">
+        <form method="get" class="ym-arac">
+            <label class="ym-soluk" style="margin:0">Başlangıç</label>
+            <input class="ym-girdi" type="date" name="bas" value="@Model.Bas.ToString("yyyy-MM-dd")" style="width:auto" />
+            <label class="ym-soluk" style="margin:0">Bitiş</label>
+            <input class="ym-girdi" type="date" name="bit" value="@Model.Bit.ToString("yyyy-MM-dd")" style="width:auto" />
+            <div class="ym-ara"><i class="fe fe-search"></i><input class="ym-girdi" type="search" name="q" value="@Model.Q" placeholder="Kişi, cihaz, seri no…" /></div>
+            <button class="ym-btn" type="submit">Göster</button>
+            <span class="ym-sag ym-soluk" style="margin-left:auto; font-size:.82rem">@Model.Hareketler.Count hareket</span>
+        </form>
+        @if (Model.Hareketler.Count == 0)
+        {
+            <div class="ym-bos"><i class="fe fe-activity"></i>Bu aralıkta hareket yok.</div>
+        }
+        else
+        {
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo">
+                    <thead><tr><th>Tarih</th><th>İşlem</th><th>Kişi</th><th>Cihaz</th><th>Durum</th></tr></thead>
+                    <tbody>
+                        @foreach (var h in Model.Hareketler)
+                        {
+                            <tr>
+                                <td style="white-space:nowrap">@ItMetin.YerelSaat(h.ZamanUtc)</td>
+                                <td><span class="ym-cip @(h.Iade ? "" : "ym-cip-yonetici")">@(h.Iade ? "İade" : "Verildi")</span></td>
+                                <td><a style="color:var(--ym-yazi); font-weight:600" asp-action="Kisi" asp-route-id="@h.AssigneeId">@h.Kisi</a></td>
+                                <td><a style="color:var(--ym-yazi)" asp-controller="Inventory" asp-action="Detay" asp-route-id="@h.Cihaz.Id">@ItMetin.CihazAdi(h.Cihaz)</a>
+                                    <div class="ym-kisi-alt">@h.Cihaz.Category@(h.Cihaz.SerialNumber != null ? " · SN " + h.Cihaz.SerialNumber : "")</div></td>
+                                <td class="ym-soluk" style="font-size:.82rem">@h.Durum</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

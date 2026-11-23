@@ -1,0 +1,55 @@
+@using CRMOzem.Web.Areas.Admin.Models
+@model List<KullaniciSatirVm>
+@{
+    ViewData["Title"] = "Şifre Güvenliği";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var ben = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+}
+<div class="ym" style="max-width:980px">
+    <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Kullanıcılar</a>
+    <div class="ym-ust">
+        <div><h1>Şifre Güvenliği</h1>
+            <p>@ViewBag.Toplam onaylı hesaptan <b>@Model.Count</b> tanesi hâlâ varsayılan şifreyi (ozem123) kullanıyor.</p></div>
+    </div>
+
+    @if (Model.Count == 0)
+    {
+        <div class="ym-kart"><div class="ym-bos"><i class="fe fe-shield"></i>Varsayılan şifreyle giren hesap kalmadı.</div></div>
+    }
+    else
+    {
+        <div class="ym-bildirim ym-bildirim-bilgi"><i class="fe fe-info"></i>
+            <span>Seçtiğiniz hesaplara rastgele yeni şifre verilir ve <b>bir kez</b> gösterilir — kişilere iletin.
+            Kişiler sonra üst menü → <b>Şifremi Değiştir</b> ile kendi şifrelerini koyabilir. Açık oturumları kapanır.</span></div>
+
+        <form asp-action="TopluSifirla" method="post" class="ym-kart" onsubmit="return confirm('Seçilen hesapların şifresi değişecek. Devam edilsin mi?');">
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo">
+                    <thead><tr><th style="width:40px"><input type="checkbox" id="tumu" checked style="accent-color:var(--ym-vurgu)" /></th><th>Kişi</th><th>Roller</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var u in Model)
+                        {
+                            var kendim = u.Id == ben;
+                            <tr>
+                                <td><input type="checkbox" name="userId" value="@u.Id" class="sec" checked="@(!kendim)" disabled="@kendim" style="accent-color:var(--ym-vurgu)" /></td>
+                                <td><div class="ym-kisi-ad">@u.FullName</div><div class="ym-kisi-alt">@u.UserName@(string.IsNullOrEmpty(u.Title) ? "" : " · " + u.Title)</div></td>
+                                <td><div class="ym-cipler">@foreach (var r in u.Roller) { <span class="ym-cip">@r</span> }</div></td>
+                                <td style="text-align:right">
+                                    @if (kendim) { <a class="ym-btn ym-btn-kucuk ym-btn-ana" asp-controller="Sifre" asp-action="Degistir" asp-area="">Kendi şifremi değiştir</a> }
+                                    else { <a class="ym-btn ym-btn-kucuk ym-btn-sade" asp-action="Edit" asp-route-id="@u.Id">Elle belirle</a> }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="ym-yapiskan-alt"><div class="ym-sag"><button class="ym-btn ym-btn-ana" type="submit"><i class="fe fe-refresh-cw"></i> Seçilenlere yeni şifre ver</button></div></div>
+        </form>
+    }
+</div>
+@section Scripts {
+<script>
+    var t = document.getElementById('tumu');
+    if (t) t.addEventListener('change', function () { document.querySelectorAll('.sec:not(:disabled)').forEach(function (k) { k.checked = t.checked; }); });
+</script>
+}

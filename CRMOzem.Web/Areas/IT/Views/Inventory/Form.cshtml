@@ -1,0 +1,89 @@
+@model CihazFormVm
+@{
+    ViewData["Title"] = Model.Id == null ? "Cihaz Ekle" : "Cihaz Düzenle";
+}
+<div class="ym" style="max-width:900px">
+    <a class="ym-geri" asp-action="@(Model.Id == null ? "Index" : "Detay")" asp-route-id="@Model.Id"><i class="fe fe-arrow-left"></i> @(Model.Id == null ? "Cihazlar" : "Cihaz")</a>
+    <div class="ym-ust"><div><h1>@ViewData["Title"]</h1></div></div>
+    <div asp-validation-summary="ModelOnly" class="ym-hata"></div>
+
+    <form asp-action="Kaydet" method="post" class="ym-kart">
+        <input type="hidden" asp-for="Id" />
+        <div class="ym-kart-ic">
+            <div class="ym-izgara ym-izgara-3" style="gap:0 1rem">
+                <div class="ym-alan">
+                    <label asp-for="Category">Kategori *</label>
+                    <select asp-for="Category" class="ym-girdi">
+                        <option value="">Seçin…</option>
+                        @foreach (var k in ItMetin.Kategoriler.Union(Model.Category == "" ? Array.Empty<string>() : new[] { Model.Category }))
+                        { <option value="@k">@k</option> }
+                    </select>
+                    <span asp-validation-for="Category" class="ym-hata"></span>
+                </div>
+                <div class="ym-alan">
+                    <label asp-for="Brand">Marka *</label>
+                    <input asp-for="Brand" class="ym-girdi" list="markalar" />
+                    <datalist id="markalar">@foreach (var m in Model.Markalar) { <option value="@m"></option> }</datalist>
+                    <span asp-validation-for="Brand" class="ym-hata"></span>
+                </div>
+                <div class="ym-alan">
+                    <label asp-for="Model">Model *</label>
+                    <input asp-for="Model" class="ym-girdi" />
+                    <span asp-validation-for="Model" class="ym-hata"></span>
+                </div>
+                <div class="ym-alan">
+                    <label asp-for="SerialNumber">Seri no</label>
+                    <input asp-for="SerialNumber" class="ym-girdi" spellcheck="false" />
+                    <span asp-validation-for="SerialNumber" class="ym-hata"></span>
+                </div>
+                <div class="ym-alan">
+                    <label asp-for="InventoryTag">Demirbaş no</label>
+                    <input asp-for="InventoryTag" class="ym-girdi" spellcheck="false" />
+                    <span asp-validation-for="InventoryTag" class="ym-hata"></span>
+                </div>
+                <div class="ym-alan">
+                    <label asp-for="ImeiNo">IMEI</label>
+                    <input asp-for="ImeiNo" class="ym-girdi" spellcheck="false" />
+                </div>
+                <div class="ym-alan">
+                    <label asp-for="BarcodeNo">Barkod</label>
+                    <input asp-for="BarcodeNo" class="ym-girdi" />
+                </div>
+                <div class="ym-alan">
+                    <label asp-for="Konum">Konum</label>
+                    <input asp-for="Konum" class="ym-girdi" list="konumlar" placeholder="Depo, Merkez ofis, İzmir şube…" />
+                    <datalist id="konumlar">@foreach (var k in Model.Konumlar) { <option value="@k"></option> }</datalist>
+                    <div class="ym-ipucu">Boştayken nerede durduğu.</div>
+                </div>
+                @if (Model.Id == null)
+                {
+                    <div class="ym-alan">
+                        <label asp-for="Adet">Adet</label>
+                        <input asp-for="Adet" class="ym-girdi" type="number" min="1" max="50" />
+                        <div class="ym-ipucu">Aynı modelden birden çok (seri no'suz) eklemek için.</div>
+                        <span asp-validation-for="Adet" class="ym-hata"></span>
+                    </div>
+                }
+                <div class="ym-alan">
+                    <label asp-for="AlisTarihi">Alış tarihi</label>
+                    <input asp-for="AlisTarihi" class="ym-girdi" type="date" />
+                </div>
+                <div class="ym-alan">
+                    <label asp-for="GarantiBitis">Garanti bitiş</label>
+                    <input asp-for="GarantiBitis" class="ym-girdi" type="date" />
+                    <div class="ym-ipucu">Yaklaşınca Genel Bakış'ta uyarır.</div>
+                </div>
+            </div>
+            <div class="ym-alan">
+                <label asp-for="Notlar">Not</label>
+                <textarea asp-for="Notlar" class="ym-girdi" rows="2" placeholder="RAM/disk, şarj aleti, kılıf, kurulumlar…"></textarea>
+            </div>
+        </div>
+        <div class="ym-yapiskan-alt">
+            <div class="ym-sag">
+                <a class="ym-btn" asp-action="Index">Vazgeç</a>
+                <button type="submit" class="ym-btn ym-btn-ana"><i class="fe fe-check"></i> Kaydet</button>
+            </div>
+        </div>
+    </form>
+</div>

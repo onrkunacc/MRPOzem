@@ -22,6 +22,159 @@ namespace CRMOzem.DataAccess.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("CRMOzem.Core.BilgiIslem.ItYenileme", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Ad")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("Adet")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("BitisTarihi")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Notlar")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime>("OlusturmaUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("OtomatikYenileme")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ParaBirimi")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<bool>("Pasif")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Saglayici")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Tur")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<decimal?>("Tutar")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("UyariGun")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BitisTarihi");
+
+                    b.ToTable("ItYenilemeleri", "ozem");
+                });
+
+            modelBuilder.Entity("CRMOzem.Core.BilgiIslem.KasaErisim", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Ip")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Islem")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("KasaKaydiId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("ZamanUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KasaKaydiId", "ZamanUtc");
+
+                    b.ToTable("KasaErisimleri", "ozem");
+                });
+
+            modelBuilder.Entity("CRMOzem.Core.BilgiIslem.KasaKaydi", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Adres")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Baslik")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Etiketler")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<bool>("Favori")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("GuncellemeUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("KullaniciAdi")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("NotSifreli")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("OlusturmaUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SahipUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("SifreDegisimUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SifreSifreli")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Tur")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SahipUserId");
+
+                    b.ToTable("KasaKayitlari", "ozem");
+                });
+
             modelBuilder.Entity("CRMOzem.Core.Inventory.Asset", b =>
                 {
                     b.Property<int>("Id")
@@ -29,6 +182,9 @@ namespace CRMOzem.DataAccess.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("AlisTarihi")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("BarcodeNo")
                         .HasColumnType("nvarchar(max)");
@@ -44,14 +200,23 @@ namespace CRMOzem.DataAccess.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("GarantiBitis")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("ImeiNo")
                         .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("InventoryTag")
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<string>("Konum")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Model")
                         .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Notlar")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("SerialNumber")
@@ -160,6 +325,11 @@ namespace CRMOzem.DataAccess.Migrations
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AssetId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AssignmentItems_AcikZimmet")
+                        .HasFilter("[ReturnedAtUtc] IS NULL");
 
                     b.HasIndex("AssignmentId");
 
@@ -1677,6 +1847,35 @@ namespace CRMOzem.DataAccess.Migrations
                     b.ToTable("KotaHospitalleri", "ozem");
                 });
 
+            modelBuilder.Entity("CRMOzem.Core.Models.KullaniciSayfaYetkisi", b =>
+                {
+                    b.Property<int>("ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ID"));
+
+                    b.Property<bool>("Izin")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("SayfaAnahtari")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("ID");
+
+                    b.HasIndex("UserId", "SayfaAnahtari")
+                        .IsUnique();
+
+                    b.ToTable("KullaniciSayfaYetkileri", "ozem");
+                });
+
             modelBuilder.Entity("CRMOzem.Core.Models.Kurum", b =>
                 {
                     b.Property<int>("Id")
@@ -2035,6 +2234,32 @@ namespace CRMOzem.DataAccess.Migrations
                     b.HasIndex("Yil");
 
                     b.ToTable("ResmiTatiller", "ozem");
+                });
+
+            modelBuilder.Entity("CRMOzem.Core.Models.RolSayfaYetkisi", b =>
+                {
+                    b.Property<int>("ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ID"));
+
+                    b.Property<string>("RoleId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("SayfaAnahtari")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("ID");
+
+                    b.HasIndex("RoleId", "SayfaAnahtari")
+                        .IsUnique();
+
+                    b.ToTable("RolSayfaYetkileri", "ozem");
                 });
 
             modelBuilder.Entity("CRMOzem.Core.Models.SiparisTalep", b =>
@@ -2624,6 +2849,20 @@ namespace CRMOzem.DataAccess.Migrations
                     b.ToTable("UserSupervisors", "ozem");
                 });
 
+            modelBuilder.Entity("CRMOzem.Core.Models.YetkiTohumu", b =>
+                {
+                    b.Property<string>("SayfaAnahtari")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("TarihUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("SayfaAnahtari");
+
+                    b.ToTable("YetkiTohumlari", "ozem");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
                 {
                     b.Property<string>("Id")
@@ -2759,6 +2998,24 @@ namespace CRMOzem.DataAccess.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("AspNetUserTokens", (string)null);
+                });
+
+            modelBuilder.Entity("CRMOzem.Core.BilgiIslem.KasaErisim", b =>
+                {
+                    b.HasOne("CRMOzem.Core.BilgiIslem.KasaKaydi", null)
+                        .WithMany()
+                        .HasForeignKey("KasaKaydiId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CRMOzem.Core.BilgiIslem.KasaKaydi", b =>
+                {
+                    b.HasOne("CRMOzem.Core.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("SahipUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CRMOzem.Core.Inventory.Assignee", b =>
@@ -3064,6 +3321,15 @@ namespace CRMOzem.DataAccess.Migrations
                     b.Navigation("Kota");
                 });
 
+            modelBuilder.Entity("CRMOzem.Core.Models.KullaniciSayfaYetkisi", b =>
+                {
+                    b.HasOne("CRMOzem.Core.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CRMOzem.Core.Models.KurumIstatistikAylik", b =>
                 {
                     b.HasOne("CRMOzem.Core.Models.Kurum", "Kurum")
@@ -3157,6 +3423,15 @@ namespace CRMOzem.DataAccess.Migrations
                     b.Navigation("Birim");
 
                     b.Navigation("Ihale");
+                });
+
+            modelBuilder.Entity("CRMOzem.Core.Models.RolSayfaYetkisi", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CRMOzem.Core.Models.SiparisTalep", b =>

@@ -1,0 +1,201 @@
+@using CRMOzem.Web.Areas.Admin.Models
+@model KullaniciFormVm
+@{
+    ViewData["Title"] = Model.Yeni ? "Kullanıcı Ekle" : Model.FullName;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="ym" style="max-width:980px">
+    <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Kullanıcılar</a>
+    <div class="ym-ust">
+        <div>
+            <h1>@(Model.Yeni ? "Kullanıcı Ekle" : Model.FullName)</h1>
+            <p>@(Model.Yeni ? "Bilgileri ve kişinin rollerini seçin." : "Bilgileri ve rolleri düzenleyin. Rol değişikliği kişiye hemen yansır.")</p>
+        </div>
+    </div>
+
+    @if (TempData["Hata"] is string hata) { <div class="ym-bildirim ym-bildirim-hata"><i class="fe fe-alert-circle"></i><span>@hata</span></div> }
+    <div asp-validation-summary="ModelOnly" class="ym-hata" style="margin-bottom:1rem"></div>
+
+    <form asp-action="@(Model.Yeni ? "Create" : "Edit")" method="post" autocomplete="off">
+        <input type="hidden" asp-for="Id" />
+
+        <div class="ym-izgara" style="grid-template-columns:minmax(0,1fr)">
+            <div class="ym-kart">
+                <div class="ym-kart-baslik"><h2>Bilgiler</h2></div>
+                <div class="ym-kart-ic">
+                    <div class="ym-izgara ym-izgara-2" style="gap:0 1rem">
+                        <div class="ym-alan">
+                            <label asp-for="FullName"></label>
+                            <input asp-for="FullName" class="ym-girdi" />
+                            <span asp-validation-for="FullName" class="ym-hata"></span>
+                        </div>
+                        <div class="ym-alan">
+                            <label asp-for="UserName"></label>
+                            <input asp-for="UserName" class="ym-girdi" autocapitalize="off" spellcheck="false" />
+                            <span asp-validation-for="UserName" class="ym-hata"></span>
+                        </div>
+                        <div class="ym-alan">
+                            <label asp-for="Title"></label>
+                            <input asp-for="Title" class="ym-girdi" />
+                        </div>
+                        <div class="ym-alan">
+                            <label asp-for="Email"></label>
+                            <input asp-for="Email" class="ym-girdi" type="email" />
+                            <span asp-validation-for="Email" class="ym-hata"></span>
+                        </div>
+                        <div class="ym-alan">
+                            <label asp-for="PhoneNumber"></label>
+                            <input asp-for="PhoneNumber" class="ym-girdi" placeholder="5xx xxx xx xx" />
+                        </div>
+                        <div class="ym-alan">
+                            <label asp-for="Sifre">@(Model.Yeni ? "Şifre" : "Yeni şifre")</label>
+                            <input asp-for="Sifre" class="ym-girdi" type="password" autocomplete="new-password" />
+                            <div class="ym-ipucu">@(Model.Yeni ? "En az 8 karakter, harf ve rakam. Kişi sonra üst menüden değiştirebilir." : "Boş bırakırsanız şifre değişmez. En az 8 karakter, harf ve rakam.")</div>
+                            <span asp-validation-for="Sifre" class="ym-hata"></span>
+                        </div>
+                    </div>
+                    <label class="ym-secim @(Model.KendisiMi ? "kilitli" : "")" style="padding-left:0">
+                        <input type="checkbox" asp-for="IsApproved" disabled="@(Model.KendisiMi)" />
+                        @if (Model.KendisiMi) { <input type="hidden" name="IsApproved" value="true" /> }
+                        <span>
+                            <span class="ym-secim-ad">Hesap onaylı</span>
+                            <span class="ym-secim-alt">Onaysız hesap giriş yapamaz.</span>
+                        </span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="ym-kart">
+                <div class="ym-kart-baslik">
+                    <h2>Roller</h2>
+                    <span class="ym-sag ym-soluk" style="font-size:.8rem"><span id="rolSayisi">@Model.SeciliRoller.Count</span> rol seçili</span>
+                </div>
+                <div class="ym-kart-ic" style="padding:.6rem .75rem">
+                    <div class="ym-rol-izgara">
+                        @foreach (var r in Model.Roller)
+                        {
+                            <label class="ym-secim @(r.Kilitli ? "kilitli" : "")" title="@r.KilitNedeni">
+                                <input type="checkbox" name="SeciliRoller" value="@r.Ad" checked="@r.Secili" disabled="@r.Kilitli" class="rol-kutu" />
+                                @if (r.Kilitli && r.Secili) { <input type="hidden" name="SeciliRoller" value="@r.Ad" /> }
+                                <span>
+                                    <span class="ym-secim-ad">@r.Ad</span>
+                                    <span class="ym-secim-alt">@r.Ozet</span>
+                                </span>
+                            </label>
+                        }
+                    </div>
+                    <div class="ym-ipucu" style="padding:.4rem .75rem 0">
+                        Bir rolün hangi sayfaları açtığını <a asp-controller="AdminRole" asp-action="Index">Roller ve Yetkiler</a> ekranında değiştirebilirsiniz.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="ym-kart" style="margin-top:1rem" id="sayfaKart">
+            <div class="ym-kart-baslik" style="flex-wrap:wrap">
+                <div>
+                    <h2>Göreceği sayfalar</h2>
+                    <div class="ym-soluk" style="font-size:.8rem">Roller sayfaları belirler. Sorumluluğu gereği farklıysa sayfa sayfa <b>Aç</b> ya da <b>Kapat</b> deyin — yalnızca bu kişiyi etkiler.</div>
+                </div>
+                <div class="ym-sag" style="display:flex; gap:.6rem; align-items:center">
+                    <span class="ym-cip" id="ozetGorur">—</span>
+                    <label class="ym-soluk" style="margin:0; display:flex; gap:.3rem; align-items:center; font-size:.8rem"><input type="checkbox" id="sadeceGorunen" /> Yalnızca görünenler</label>
+                </div>
+            </div>
+            <div id="yoneticiNot" class="ym-bildirim ym-bildirim-bilgi" style="margin:1rem 1.25rem; display:none"><i class="fe fe-info"></i><span>Yönetici rolü seçili: Kullanıcılar ile Roller ve Yetkiler bu kişiye her zaman açık; diğer sayfalar aşağıdaki gibi.</span></div>
+            @foreach (var m in Model.Moduller)
+            {
+                <section class="ym-modul" data-modul>
+                    <div class="ym-modul-bas"><i class="fe @m.Ikon"></i><h3>@m.Baslik</h3></div>
+                    <div style="padding:0 1.25rem .5rem">
+                        @foreach (var p in m.Sayfalar)
+                        {
+                            Model.Ozel.TryGetValue(p.Anahtar, out var deger);
+                            <div class="ym-sayfa-satir" data-sayfa="@p.Anahtar">
+                                <div style="min-width:0">
+                                    <div class="ym-kisi-ad" style="font-weight:600">@p.Baslik</div>
+                                    <div class="ym-kisi-alt" data-kaynak>—</div>
+                                </div>
+                                <select class="ym-girdi ym-ozel-sec" name="Ozel[@p.Anahtar]" aria-label="@p.Baslik için kişiye özel ayar">
+                                    <option value="" selected="@(string.IsNullOrEmpty(deger))">Rolden gelsin</option>
+                                    <option value="ac" selected="@(deger == "ac")">Aç (bu kişiye)</option>
+                                    <option value="kapat" selected="@(deger == "kapat")">Kapat (bu kişiye)</option>
+                                </select>
+                                <span class="ym-durum" data-sonuc>—</span>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+
+        <div class="ym-kart ym-yapiskan-alt" style="margin-top:1rem; border-radius:var(--ym-r)">
+            @if (!Model.Yeni && !Model.KendisiMi)
+            {
+                @if (Model.SilinecekKayitlar.Count > 0)
+                {
+                    <span class="ym-soluk" style="font-size:.78rem" title="Silinirse bunlar da silinir">Bağlı kayıtlar: @string.Join(", ", Model.SilinecekKayitlar)</span>
+                }
+                <button type="submit" form="silForm" class="ym-btn ym-btn-tehlike ym-btn-sade"><i class="fe fe-trash-2"></i> Kullanıcıyı sil</button>
+            }
+            <div class="ym-sag">
+                <a class="ym-btn" asp-action="Index">Vazgeç</a>
+                <button type="submit" class="ym-btn ym-btn-ana"><i class="fe fe-check"></i> Kaydet</button>
+            </div>
+        </div>
+    </form>
+
+    @if (!Model.Yeni && !Model.KendisiMi)
+    {
+        var silMesaj = Model.SilinecekKayitlar.Count == 0
+            ? $"{Model.FullName} silinsin mi? Bu geri alınamaz."
+            : $"{Model.FullName} silinsin mi?\n\nBirlikte silinecek: {string.Join(", ", Model.SilinecekKayitlar)}.\n\nBu geri alınamaz.";
+        <form id="silForm" asp-action="Delete" asp-route-id="@Model.Id" method="post"
+              data-mesaj="@silMesaj" onsubmit="return confirm(this.dataset.mesaj.replace(/\\n/g, '\n'));"></form>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var rolSayfa = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.RolSayfalari));
+            function hesapla() {
+                var roller = [...document.querySelectorAll('.rol-kutu')].filter(function (k) { return k.checked || (k.disabled && k.parentElement.querySelector('input[type=hidden]')); }).map(function (k) { return k.value; });
+                var yonetici = roller.indexOf('Yönetici') >= 0;
+                document.getElementById('yoneticiNot').style.display = yonetici ? '' : 'none';
+                var sadece = document.getElementById('sadeceGorunen').checked;
+                var gorur = 0, ozel = 0;
+                document.querySelectorAll('.ym-sayfa-satir').forEach(function (s) {
+                    var a = s.dataset.sayfa;
+                    var veren = roller.filter(function (r) { return (rolSayfa[r] || []).indexOf(a) >= 0; });
+                    var sec = s.querySelector('select').value;
+                    if (sec) ozel++;
+                    var kilitli = yonetici && (a === 'yonetim.kullanicilar' || a === 'yonetim.roller');
+                    var acik = kilitli || (sec === 'ac') || (sec !== 'kapat' && veren.length > 0);
+                    if (acik) gorur++;
+                    s.querySelector('[data-kaynak]').textContent = kilitli ? 'Yönetici — her zaman açık' : (veren.length ? 'Rolden açık: ' + veren.join(', ') : 'Rolden kapalı');
+                    s.querySelector('select').disabled = kilitli;
+                    var r = s.querySelector('[data-sonuc]');
+                    r.textContent = acik ? 'Görür' : 'Görmez';
+                    r.className = 'ym-durum ' + (acik ? (sec === 'ac' ? 'ym-durum-zimmet' : 'ym-durum-ok') : (sec === 'kapat' ? 'ym-durum-bekliyor' : 'ym-durum-pasif'));
+                    s.classList.toggle('ozel', !!sec);
+                    s.style.display = (sadece && !acik) ? 'none' : '';
+                });
+                document.querySelectorAll('[data-modul]').forEach(function (m) {
+                    m.style.display = [...m.querySelectorAll('.ym-sayfa-satir')].some(function (s) { return s.style.display !== 'none'; }) ? '' : 'none';
+                });
+                document.getElementById('ozetGorur').textContent = gorur + ' sayfa görür' + (ozel ? ' · ' + ozel + ' özel ayar' : '');
+            }
+            document.querySelectorAll('.rol-kutu, .ym-ozel-sec, #sadeceGorunen').forEach(function (e) { e.addEventListener('change', hesapla); });
+            hesapla();
+        })();
+    </script>
+    <script>
+        document.querySelectorAll('.rol-kutu').forEach(function (k) {
+            k.addEventListener('change', function () {
+                document.getElementById('rolSayisi').textContent = document.querySelectorAll('.rol-kutu:checked').length;
+            });
+        });
+    </script>
+}

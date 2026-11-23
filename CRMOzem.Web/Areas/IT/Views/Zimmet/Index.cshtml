@@ -1,0 +1,69 @@
+@model ZimmetListeVm
+@{ ViewData["Title"] = "Zimmetler"; }
+<div class="ym">
+    <div class="ym-ust">
+        <div><h1>Zimmetler</h1><p>Kimde ne var, ne zamandan beri. @Model.Kisiler.Count kişide @Model.ToplamKalem cihaz.</p></div>
+        <div class="ym-ust-sag">
+            <a class="ym-btn" asp-action="Hareketler"><i class="fe fe-activity"></i> Hareketler</a>
+            <a class="ym-btn" asp-action="Excel"><i class="fe fe-download"></i> Excel</a>
+            <a class="ym-btn ym-btn-ana" asp-action="Ver"><i class="fe fe-log-in"></i> Zimmet Ver</a>
+        </div>
+    </div>
+    <partial name="_ItSekmeler" />
+
+    @if (Model.AyrilanKisiZimmet > 0)
+    {
+        <div class="ym-bildirim ym-bildirim-hata"><i class="fe fe-alert-triangle"></i>
+            <span>İşten ayrılmış @Model.AyrilanKisiZimmet kişide hâlâ zimmetli cihaz var — listenin başında.</span></div>
+    }
+
+    <div class="ym-kart" style="margin-bottom:1rem">
+        <form method="get" class="ym-arac" style="border-bottom:0">
+            <div class="ym-ara" style="max-width:none">
+                <i class="fe fe-search"></i>
+                <input class="ym-girdi" type="search" name="q" value="@Model.Q" placeholder="Kişi, birim, cihaz, seri no, IMEI…" aria-label="Zimmet ara" />
+            </div>
+            <select class="ym-girdi" name="kategori" onchange="this.form.submit()" aria-label="Kategori">
+                <option value="">Tüm kategoriler</option>
+                @foreach (var k in Model.KategoriSecenek) { <option value="@k" selected="@(k == Model.Kategori)">@k</option> }
+            </select>
+            <button class="ym-btn" type="submit">Ara</button>
+        </form>
+    </div>
+
+    @if (Model.Kisiler.Count == 0)
+    {
+        <div class="ym-kart"><div class="ym-bos"><i class="fe fe-users"></i>@(string.IsNullOrEmpty(Model.Q) ? "Kimsede zimmetli cihaz yok." : "Aramayla eşleşen zimmet yok.")</div></div>
+    }
+
+    <div class="ym-izgara ym-izgara-2">
+        @foreach (var k in Model.Kisiler)
+        {
+            <div class="ym-kart @(k.Ayrildi ? "ym-uyari-kart" : "")">
+                <div class="ym-kart-baslik">
+                    <div style="min-width:0">
+                        <a style="color:var(--ym-yazi); font-weight:700; font-size:.98rem" asp-action="Kisi" asp-route-id="@k.AssigneeId">@k.Kisi</a>
+                        @if (k.Ayrildi) { <span class="ym-eslesme">Ayrıldı</span> }
+                        <div class="ym-kisi-alt">@string.Join(" · ", new[] { k.Unvan, k.Birim }.Where(x => !string.IsNullOrWhiteSpace(x)))</div>
+                    </div>
+                    <span class="ym-sag ym-cip">@k.Kalemler.Count cihaz</span>
+                </div>
+                <ul class="ym-satir-liste">
+                    @foreach (var i in k.Kalemler)
+                    {
+                        <li>
+                            <div style="min-width:0">
+                                <a class="ym-kisi-ad" style="color:var(--ym-yazi)" asp-controller="Inventory" asp-action="Detay" asp-route-id="@i.Cihaz.Id">@ItMetin.CihazAdi(i.Cihaz)</a>
+                                <div class="ym-kisi-alt">@i.Cihaz.Category@(i.Cihaz.SerialNumber != null ? " · SN " + i.Cihaz.SerialNumber : "")@(i.Cihaz.InventoryTag != null ? " · D " + i.Cihaz.InventoryTag : "")</div>
+                            </div>
+                            <div class="ym-sag">
+                                <div style="font-size:.85rem">@ItMetin.Yerel(i.VerilisUtc)</div>
+                                <div class="ym-kisi-alt">@ItMetin.Sure(i.VerilisUtc)</div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+    </div>
+</div>

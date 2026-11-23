@@ -1,19 +1,36 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using CRMOzem.Core.Models;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CRMOzem.DataAccess.Seeders
 {
+    /// <summary>
+    /// Başlangıç kullanıcıları — YALNIZCA veritabanında hiç kullanıcı yokken
+    /// (ilk kurulum) çalışır.
+    ///
+    /// Eskiden her açılışta "bu kullanıcı adı yoksa oluştur" yapıyordu: şifre
+    /// değiştirmek kalıcıydı ama bu hesaplardan biri silinirse bir sonraki
+    /// açılışta "ozem123" ile geri geliyordu. Artık kurulu sistemde hiçbir
+    /// hesap kendiliğinden oluşmaz.
+    ///
+    /// İlk kurulum şifresi: appsettings "Seed:IlkSifre" (yoksa "ozem123").
+    /// İlk girişten sonra Yönetim → Kullanıcılar → Şifre Güvenliği ile değiştirin.
+    /// </summary>
     public class UserSeeder
     {
         public static async Task SeedUsersAsync(IServiceProvider serviceProvider)
         {
             var userManager = serviceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            if (userManager.Users.Any()) return;   // kurulu sistem — dokunma
+
+            var config = serviceProvider.GetService<IConfiguration>();
+            var ilkSifre = config?["Seed:IlkSifre"];
+            if (string.IsNullOrWhiteSpace(ilkSifre)) ilkSifre = "ozem123";
 
             var users = new List<(string UserName, string FullName, string Email, string PhoneNumber, string Title, string Role)>
             {
@@ -36,26 +53,20 @@ namespace CRMOzem.DataAccess.Seeders
 
             foreach (var (UserName, FullName, Email, PhoneNumber, Title, Role) in users)
             {
-                if (userManager.Users.All(u => u.UserName != UserName))
+                var user = new ApplicationUser
                 {
-                    var user = new ApplicationUser
-                    {
-                        UserName = UserName,
-                        FullName = FullName,
-                        Email = Email,
-                        PhoneNumber = PhoneNumber,
-                        Title = Title,
-                        EmailConfirmed = true,
-                        IsApproved = true
-                    };
+                    UserName = UserName,
+                    FullName = FullName,
+                    Email = Email,
+                    PhoneNumber = PhoneNumber,
+                    Title = Title,
+                    EmailConfirmed = true,
+                    IsApproved = true
+                };
 
-                    var result = await userManager.CreateAsync(user, "ozem123");
-
-                    if (result.Succeeded)
-                    {
-                        await userManager.AddToRoleAsync(user, Role);
-                    }
-                }
+                var result = await userManager.CreateAsync(user, ilkSifre);
+                if (result.Succeeded)
+                    await userManager.AddToRoleAsync(user, Role);
             }
         }
     }

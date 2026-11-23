@@ -45,6 +45,7 @@
   <ItemGroup>
     <Folder Include="Areas\Lojistik\Data\" />
     <Folder Include="Areas\Lojistik\Models\" />
+    <Folder Include="Vm\" />
     <Folder Include="wwwroot\uploads\temp\" />
   </ItemGroup>
 

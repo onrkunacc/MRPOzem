@@ -1,0 +1,121 @@
+@model ZimmetVerVm
+@{ ViewData["Title"] = "Zimmet Ver"; }
+<div class="ym" style="max-width:980px">
+    <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Zimmetler</a>
+    <div class="ym-ust"><div><h1>Zimmet Ver</h1><p>Kişiyi ve cihazları seçin. Kaydettikten sonra tutanağı kişinin sayfasından oluşturabilirsiniz.</p></div></div>
+    <div asp-validation-summary="ModelOnly" class="ym-bildirim ym-bildirim-hata" style="display:block"></div>
+
+    <form asp-action="Ver" method="post" id="zimmetForm">
+        <input type="hidden" asp-for="FormAnahtari" />
+        <div class="ym-izgara ym-izgara-2" style="align-items:start">
+            <div class="ym-kart">
+                <div class="ym-kart-baslik"><h2>Kişi</h2></div>
+                <div class="ym-kart-ic">
+                    <div id="kisiSec" @(Model.YeniKisi ? "hidden" : "")>
+                        <input class="ym-girdi" type="search" id="kisiAra" placeholder="İsim yazarak süzün…" style="margin-bottom:.4rem" autocomplete="off" />
+                        <select asp-for="Kisi" class="ym-girdi" size="8" id="kisiListe" style="height:auto">
+                            @foreach (var s in Model.KisiSecenekleri)
+                            {
+                                <option value="@s.Deger">@s.Ad@(string.IsNullOrEmpty(s.Alt) ? "" : " — " + s.Alt)</option>
+                            }
+                        </select>
+                        <div class="ym-ipucu">Liste: kayıtlı çalışanlar ve daha önce zimmet verilen kişiler.</div>
+                    </div>
+                    <label class="ym-secim" style="padding-left:0; margin-top:.6rem">
+                        <input type="checkbox" asp-for="YeniKisi" id="yeniKisi" />
+                        <span><span class="ym-secim-ad">Sistemde olmayan biri</span><span class="ym-secim-alt">Stajyer, taşeron, misafir…</span></span>
+                    </label>
+                    <div id="yeniKisiAlan" @(Model.YeniKisi ? "" : "hidden")>
+                        <div class="ym-alan"><label>Ad soyad *</label><input asp-for="YeniAd" class="ym-girdi" /></div>
+                        <div class="ym-izgara ym-izgara-2" style="gap:0 .75rem">
+                            <div class="ym-alan"><label>Unvan</label><input asp-for="YeniUnvan" class="ym-girdi" /></div>
+                            <div class="ym-alan"><label>Birim</label><input asp-for="YeniBirim" class="ym-girdi" /></div>
+                        </div>
+                        <div class="ym-alan"><label>Telefon</label><input asp-for="YeniTelefon" class="ym-girdi" /></div>
+                    </div>
+                </div>
+                <div class="ym-kart-baslik" style="border-top:1px solid var(--ym-cizgi)"><h2>Ayrıntılar</h2></div>
+                <div class="ym-kart-ic">
+                    <div class="ym-izgara ym-izgara-2" style="gap:0 .75rem">
+                        <div class="ym-alan"><label>Zimmet tarihi</label><input asp-for="Tarih" class="ym-girdi" type="date" max="@DateTime.Today.ToString("yyyy-MM-dd")" /></div>
+                        <div class="ym-alan"><label>Teslim durumu</label><input asp-for="TeslimDurumu" class="ym-girdi" placeholder="Sıfır, ikinci el, çizik…" /></div>
+                    </div>
+                    <div class="ym-alan"><label>Not</label><input asp-for="Not" class="ym-girdi" placeholder="Şarj aleti, çanta dahil…" /></div>
+                    <details @(string.IsNullOrEmpty(Model.HatNo) ? "" : "open")>
+                        <summary class="ym-soluk" style="cursor:pointer; font-size:.84rem; margin-bottom:.5rem">Hat / SIM bilgisi (tutanakta görünür)</summary>
+                        <div class="ym-izgara ym-izgara-3" style="gap:0 .75rem">
+                            <div class="ym-alan"><label>Operatör</label><input asp-for="HatOperator" class="ym-girdi" placeholder="Turkcell" /></div>
+                            <div class="ym-alan"><label>Hat no</label><input asp-for="HatNo" class="ym-girdi" placeholder="05xx…" /></div>
+                            <div class="ym-alan"><label>Yurt dışı</label>
+                                <select asp-for="HatYurtdisi" class="ym-girdi"><option value="">—</option><option>Acik</option><option>Kapali</option></select></div>
+                        </div>
+                    </details>
+                </div>
+            </div>
+
+            <div class="ym-kart">
+                <div class="ym-kart-baslik"><h2>Cihazlar</h2><span class="ym-sag ym-soluk" style="font-size:.8rem"><span id="secSayi">@Model.CihazIdleri.Count</span> seçili</span></div>
+                <div class="ym-kart-ic">
+                    @if (Model.BostaCihazlar.Count == 0)
+                    {
+                        <div class="ym-bos"><i class="fe fe-alert-triangle"></i>Boşta cihaz yok. <a asp-controller="Inventory" asp-action="Ekle">Cihaz ekleyin</a>.</div>
+                    }
+                    else
+                    {
+                        <input class="ym-girdi" type="search" id="cihazAra" placeholder="Cihaz, seri no, kategori…" style="margin-bottom:.5rem" autocomplete="off" />
+                        <div class="ym-cihaz-sec" id="cihazListe">
+                            @foreach (var a in Model.BostaCihazlar)
+                            {
+                                <label class="ym-secim">
+                                    <input type="checkbox" name="CihazIdleri" value="@a.Id" checked="@Model.CihazIdleri.Contains(a.Id)" class="cihaz-kutu" />
+                                    <span style="min-width:0">
+                                        <span class="ym-secim-ad">@ItMetin.CihazAdi(a)</span>
+                                        <span class="ym-secim-alt">@a.Category@(a.SerialNumber != null ? " · SN " + a.SerialNumber : "")@(a.InventoryTag != null ? " · D " + a.InventoryTag : "")@(a.Status == AssetStatus.Repair ? " · arızalı" : "")@(a.Konum != null ? " · " + a.Konum : "")</span>
+                                    </span>
+                                </label>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="ym-kart ym-yapiskan-alt" style="margin-top:1rem; border-radius:var(--ym-r)">
+            <div class="ym-sag">
+                <a class="ym-btn" asp-action="Index">Vazgeç</a>
+                <button type="submit" class="ym-btn ym-btn-ana" id="gonder"><i class="fe fe-log-in"></i> Zimmetle</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    var form = document.getElementById('zimmetForm');
+    // Çift tıklamayı engelle: ilk gönderimden sonra düğme kilitlenir
+    form.addEventListener('submit', function (e) {
+        if (form.dataset.gitti === '1') { e.preventDefault(); return; }
+        form.dataset.gitti = '1';
+        var b = document.getElementById('gonder'); b.disabled = true; b.textContent = 'Kaydediliyor…';
+    });
+    var yeni = document.getElementById('yeniKisi');
+    yeni.addEventListener('change', function () {
+        document.getElementById('yeniKisiAlan').hidden = !yeni.checked;
+        document.getElementById('kisiSec').hidden = yeni.checked;
+    });
+    function suz(girdi, secici) {
+        var el = document.getElementById(girdi); if (!el) return;
+        el.addEventListener('input', function () {
+            var q = el.value.toLocaleLowerCase('tr-TR');
+            document.querySelectorAll(secici).forEach(function (x) { x.hidden = q && x.textContent.toLocaleLowerCase('tr-TR').indexOf(q) < 0; });
+        });
+    }
+    suz('kisiAra', '#kisiListe option');
+    suz('cihazAra', '#cihazListe label');
+    document.querySelectorAll('.cihaz-kutu').forEach(function (k) {
+        k.addEventListener('change', function () { document.getElementById('secSayi').textContent = document.querySelectorAll('.cihaz-kutu:checked').length; });
+    });
+})();
+</script>
+}

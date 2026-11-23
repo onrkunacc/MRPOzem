@@ -1,793 +1,102 @@
-﻿@model IList<string>
+﻿@using CRMOzem.Web.Yetki
+@model MenuVm
+@*
+    Sol menü — SayfaKatalogu + yetki tablosundan çizilir.
+    Hangi rolün neyi göreceği: Yönetim → Roller ve Yetkiler.
+*@
+@{
+    var tekGrup = Model.Gruplar.Count <= 2;
+    var aramaGoster = Model.BaglantiSayisi > 12;
+}
 
-<ul class="navbar-nav flex-fill w-100 mb-2">
-    @if (Model.Contains("Kullanıcı"))
+@if (aramaGoster)
+{
+    <div class="sm-ara item-text">
+        <i class="fe fe-search"></i>
+        <input type="search" id="smAra" placeholder="Menüde ara" autocomplete="off" aria-label="Menüde ara" />
+    </div>
+}
+
+<ul class="navbar-nav flex-fill w-100 mb-2 sm-menu" id="smMenu">
+    @foreach (var g in Model.Gruplar)
     {
-        <li class="nav-item">
-            <a class="nav-link" asp-area="" asp-controller="Home" asp-action="Index">
-                <i class="fe fe-home fe-16"></i>
-                <span class="ml-3 item-text">Ana Sayfa</span>
-            </a>
-        </li>
-        <!-- Masraf Raporları Menüsü -->
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#masraf-menu">
-                <i class="fe fe-file-text fe-16"></i>
-                <span class="ml-3 item-text">Masraf Raporu</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="masraf-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="" asp-controller="ExpenseReport" asp-action="MonthlyReports">
-                        <i class="fe fe-list fe-14"></i>
-                        <span class="ml-1 item-text">Raporlarım</span>
-                    </a>
-                </li>
+        var acik = tekGrup || g.Aktif;
+        <li class="sm-grup @(acik ? "acik" : "")" data-grup="@g.Anahtar">
+            <button type="button" class="sm-grup-baslik" aria-expanded="@(acik ? "true" : "false")">
+                <i class="fe @g.Ikon sm-grup-ikon"></i>
+                <span class="item-text">@g.Baslik</span>
+                <i class="fe fe-chevron-down sm-ok item-text"></i>
+            </button>
+            <ul class="sm-liste list-unstyled">
+                @foreach (var b in g.Baglantilar)
+                {
+                    // Ana Sayfa adresi "/" üretilir; "/" ise girişte rolün sayfasına yönlendirir.
+                    // Bu yüzden Ana Sayfa'ya açıkça /Home/Index ile gidilir.
+                    var href = Url.Action(b.Action, b.Controller, new { area = b.Area });
+                    if (href == "/") { href = "/Home/Index"; }
+                    <li class="nav-item">
+                        <a class="nav-link sm-link @(b.Aktif ? "aktif" : "")" href="@href"
+                           aria-current="@(b.Aktif ? "page" : null)">
+                            <i class="fe @b.Ikon fe-16"></i>
+                            <span class="item-text">@b.Baslik</span>
+                            @if (b.Rozet.HasValue)
+                            {
+                                <span class="sm-rozet item-text">@b.Rozet</span>
+                            }
+                        </a>
+                    </li>
+                }
             </ul>
-        </li>
-
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#ik-menu">
-                <i class="fe fe-file-text fe-16"></i>
-                <span class="ml-3 item-text">Eğitim</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="ik-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="" asp-controller="Education" asp-action="Index">
-                        <i class="fe fe-list fe-14"></i>
-                        <span class="ml-1 item-text">Eğitimlerim</span>
-                    </a>
-                </li>
-
-            </ul>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="" asp-controller="LeaveRequest" asp-action="MyLeaves">
-                <i class="fe fe-home fe-16"></i>
-                <span class="ml-3 item-text">İzinlerim</span>
-            </a>
-        </li>
-
-        @* Role değil, organizasyon şemasına bağlı: astı olan kullanıcıda görünür.
-           SidebarViewComponent bu sanal rolü listeye ekliyor. *@
-        @if (Model.Contains("__Süpervizör"))
-        {
-            <li class="nav-item">
-                <a class="nav-link" asp-area="" asp-controller="EkipIzin" asp-action="Index">
-                    <i class="fe fe-users fe-16"></i>
-                    <span class="ml-3 item-text">Ekip İzinleri</span>
-                </a>
-            </li>
-        }
-
-    }
-
-    @if (Model.Contains("Yönetici") || Model.Contains("Admin"))
-    {
-        <!-- ═══ 📊 YÖNETİM ═══════════════════════════════════ -->
-        <li class="sidebar-group-title">
-            <span class="group-icon">📊</span>
-            <span>Yönetim</span>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Admin" asp-controller="Admin" asp-action="Index">
-                <i class="fe fe-home fe-16"></i>
-                <span class="ml-3 item-text">Ana Sayfa</span>
-            </a>
-        </li>
-
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#kullanici-menu">
-                <i class="fe fe-users fe-16"></i>
-                <span class="ml-3 item-text">Kullanıcılar</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="kullanici-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Admin" asp-controller="AdminUser" asp-action="Index">
-                        <i class="fe fe-list fe-14"></i>
-                        <span class="ml-1 item-text">Kullanıcı Listesi</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Admin" asp-controller="AdminUser" asp-action="PendingApprovals">
-                        <i class="fe fe-user-check fe-14"></i>
-                        <span class="ml-1 item-text">Onay Bekleyenler</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Admin" asp-controller="AdminRole" asp-action="Index">
-                        <i class="fe fe-shield fe-14"></i>
-                        <span class="ml-1 item-text">Roller</span>
-                    </a>
-                </li>
-            </ul>
-        </li>
-
-        <!-- ═══ 💰 FİNANS & MUHASEBE ═════════════════════════ -->
-        <li class="sidebar-group-title">
-            <span class="group-icon">💰</span>
-            <span>Finans & Muhasebe</span>
-        </li>
-
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#masraf-rapor-menu">
-                <i class="fe fe-file-text fe-16"></i>
-                <span class="ml-3 item-text">Masraf Raporları</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="masraf-rapor-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Admin" asp-controller="AdminExpenseReport" asp-action="Index">
-                        <i class="fe fe-list fe-14"></i>
-                        <span class="ml-1 item-text">Aylık Raporlar</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Admin" asp-controller="AdminExpenseReport" asp-action="Charts">
-                        <i class="fe fe-bar-chart fe-14"></i>
-                        <span class="ml-1 item-text">Grafikler</span>
-                    </a>
-                </li>
-
-            </ul>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Finans" asp-controller="KotaDashboard" asp-action="Index">
-                <i class="fe fe-bar-chart-2 fe-16"></i>
-                <span class="ml-3 item-text">Kota Dashboard</span>
-            </a>
-        </li>
-
-        <!-- ═══ 🔬 OPERASYON ════════════════════════════════ -->
-        <li class="sidebar-group-title">
-            <span class="group-icon">🔬</span>
-            <span>Operasyon</span>
-        </li>
-
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#istatistik-yon-menu">
-                <i class="fe fe-activity fe-16"></i>
-                <span class="ml-3 item-text">İstatistik</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="istatistik-yon-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Istatistik" asp-controller="Dashboard" asp-action="Index">
-                        <i class="fe fe-bar-chart fe-14"></i>
-                        <span class="ml-1 item-text">Dashboard</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Istatistik" asp-controller="HospitalTakip" asp-action="Index">
-                        <i class="fe fe-check-square fe-14"></i>
-                        <span class="ml-1 item-text">Hastane Takip</span>
-                    </a>
-                </li>
-            </ul>
-        </li>
-
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#hastane-yon-menu">
-                <i class="fe fe-map-pin fe-16"></i>
-                <span class="ml-3 item-text">Hastaneler</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="hastane-yon-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Istatistik" asp-controller="Hospital" asp-action="Index">
-                        <i class="fe fe-list fe-14"></i>
-                        <span class="ml-1 item-text">Hastane Listesi</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Istatistik" asp-controller="HospitalBirim" asp-action="Index">
-                        <i class="fe fe-grid fe-14"></i>
-                        <span class="ml-1 item-text">Hastane Birimleri</span>
-                    </a>
-                </li>
-            </ul>
-        </li>
-
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#ihale-yon-menu">
-                <i class="fe fe-clipboard fe-16"></i>
-                <span class="ml-3 item-text">İhaleler</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="ihale-yon-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Ihale" asp-controller="Ihale" asp-action="Index">
-                        <i class="fe fe-list fe-14"></i>
-                        <span class="ml-1 item-text">İhale Listesi</span>
-                    </a>
-                </li>
-            </ul>
-        </li>
-
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#depo-yon-menu">
-                <i class="fe fe-truck fe-16"></i>
-                <span class="ml-3 item-text">Depo</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="depo-yon-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Istatistik" asp-controller="Shipment" asp-action="Index">
-                        <i class="fe fe-list fe-14"></i>
-                        <span class="ml-1 item-text">Giden Listesi</span>
-                    </a>
-                </li>
-            </ul>
-        </li>
-
-        @* ★ YENİ: Lojistik grubu — Yönetici bu modülü sidebar'dan ulaşabilsin *@
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#lojistik-yon-menu">
-                <i class="fe fe-send fe-16"></i>
-                <span class="ml-3 item-text">Lojistik</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="lojistik-yon-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Lojistik" asp-controller="Dashboard" asp-action="Index">
-                        <i class="fe fe-grid fe-14"></i>
-                        <span class="ml-1 item-text">Dashboard</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Lojistik" asp-controller="Dogrulama" asp-action="Index">
-                        <i class="fe fe-shield fe-14"></i>
-                        <span class="ml-1 item-text">Sipariş Doğrulama</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Lojistik" asp-controller="StokOneri" asp-action="Index">
-                        <i class="fe fe-package fe-14"></i>
-                        <span class="ml-1 item-text">Stok Öneri</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Lojistik" asp-controller="Rapor" asp-action="Index">
-                        <i class="fe fe-bar-chart-2 fe-14"></i>
-                        <span class="ml-1 item-text">Stok Raporu</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Lojistik" asp-controller="HospitalEslesmesi" asp-action="Index">
-                        <i class="fe fe-link fe-14"></i>
-                        <span class="ml-1 item-text">Hastane Eşleştirme</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Lojistik" asp-controller="Dashboard" asp-action="SaglikRaporu">
-                        <i class="fe fe-check-circle fe-14"></i>
-                        <span class="ml-1 item-text">Veri Kontrol</span>
-                    </a>
-                </li>
-            </ul>
-        </li>
-
-        <!-- ═══ 📁 DOKÜMANTASYON ════════════════════════════ -->
-        <li class="sidebar-group-title">
-            <span class="group-icon">📁</span>
-            <span>Dokümantasyon</span>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Evrak" asp-controller="Document" asp-action="Index">
-                <i class="fe fe-book fe-16"></i>
-                <span class="ml-3 item-text">Evraklar</span>
-            </a>
         </li>
     }
 
-    @if (Model.Contains("Muhasebe"))
+    @if (Model.Gruplar.Count == 0)
     {
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Muhasebe" asp-controller="Cari" asp-action="Index">
-                <i class="fe fe-home fe-16"></i>
-                <span class="ml-3 item-text">Ana Sayfa</span>
-            </a>
-        </li>
-        <!-- Fatura Takip Menüsü -->
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#muhasebe-fatura-menu">
-                <i class="fe fe-file-text fe-16"></i>
-                <span class="ml-3 item-text">Fatura Takip</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="muhasebe-fatura-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Muhasebe" asp-controller="Invoice" asp-action="AddInvoice">
-                        <i class="fe fe-plus fe-14"></i>
-                        <span class="ml-1 item-text">Fatura Ekle</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Muhasebe" asp-controller="Invoice" asp-action="Index">
-                        <i class="fe fe-list fe-14"></i>
-                        <span class="ml-1 item-text">Fatura Takip Listesi</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Muhasebe" asp-controller="Invoice" asp-action="AnalizPaneli">
-                        <i class="fe fe-bar-chart fe-14"></i>
-                        <span class="ml-1 item-text">Fatura Analiz</span>
-                    </a>
-                </li>
-            </ul>
-        </li>
-
-        <!-- Cari İşlemler Menüsü -->
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#muhasebe-cari-menu">
-                <i class="fe fe-file-text fe-16"></i>
-                <span class="ml-3 item-text">Cari İşlemler</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="muhasebe-cari-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Muhasebe" asp-controller="Cari" asp-action="Index">
-                        <i class="fe fe-list fe-14"></i>
-                        <span class="ml-1 item-text">Cari Listesi</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Muhasebe" asp-controller="Cari" asp-action="Create">
-                        <i class="fe fe-plus fe-14"></i>
-                        <span class="ml-1 item-text">Cari Ekle</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Muhasebe" asp-controller="Invoice" asp-action="ExportToExcelView">
-                        <i class="fe fe-list fe-14"></i>
-                        <span class="ml-1 item-text">Raporlama</span>
-                    </a>
-                </li>
-            </ul>
-        </li>
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#evrak-menu">
-                <i class="fe fe-file-text fe-16"></i>
-                <span class="ml-3 item-text">Evrak Takibi</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="evrak-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Evrak" asp-controller="Document" asp-action="Index">
-                        <i class="fe fe-book fe-14"></i>
-                        <span class="ml-1 item-text">Evrak Listesi</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Evrak" asp-controller="Document" asp-action="AddDocument">
-                        <i class="fe fe-plus fe-14"></i>
-                        <span class="ml-1 item-text">Evrak Ekle</span>
-                    </a>
-                </li>
-            </ul>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Admin" asp-controller="AdminExpenseReport" asp-action="Index">
-                <i class="fe fe-filter fe-16"></i>
-                <span class="ml-3 item-text">Masraf Raporları Detay</span>
-            </a>
-        </li>
-    }
-    @if (Model.Contains("Evrak"))
-    {
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Evrak" asp-controller="Document" asp-action="Index">
-                <i class="fe fe-home fe-16"></i>
-                <span class="ml-3 item-text">Ana Sayfa</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Evrak" asp-controller="Document" asp-action="Index">
-                <i class="fe fe-book fe-16"></i>
-                <span class="ml-3 item-text">Evrak Listesi</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Evrak" asp-controller="Document" asp-action="AddDocument">
-                <i class="fe fe-plus fe-16"></i>
-                <span class="ml-3 item-text">Evrak Ekle</span>
-            </a>
-        </li>
-
-    }
-    @if (User.IsInRole("Yönetici") || User.IsInRole("KotaTakip"))
-    {
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#kota-menu">
-                <i class="fe fe-target fe-16"></i>
-                <span class="ml-3 item-text">Kota Takip</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="kota-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Finans" asp-controller="Kota" asp-action="Index">
-                        <i class="fe fe-folder fe-14"></i>
-                        <span class="ml-1 item-text">Kotalar</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Finans" asp-controller="Kota" asp-action="Create">
-                        <i class="fe fe-plus-circle fe-14"></i>
-                        <span class="ml-1 item-text">Kota Oluştur</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Finans" asp-controller="Tedarikci" asp-action="Index">
-                        <i class="fe fe-users fe-14"></i>
-                        <span class="ml-1 item-text">Tedarikçiler</span>
-                    </a>
-                </li>
-            </ul>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Finans" asp-controller="KotaDashboard" asp-action="Index">
-                <i class="fe fe-bar-chart-2 fe-16"></i>
-                <span class="ml-3 item-text">Kota Dashboard</span>
-            </a>
-        </li>
-    }
-
-    @if (Model.Contains("İnsan Kaynakları"))
-    {
-        <li class="nav-item">
-            <a class="nav-link" asp-area="InsanKaynaklari" asp-controller="Leave" asp-action="Index">
-                <i class="fe fe-user-check fe-16"></i>
-                <span class="ml-3 item-text">İzin İşlemleri</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="InsanKaynaklari" asp-controller="Leave" asp-action="Organizasyon">
-                <i class="fe fe-git-merge fe-16"></i>
-                <span class="ml-3 item-text">Organizasyon Şeması</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="InsanKaynaklari" asp-controller="Training" asp-action="List">
-                <i class="fe fe-user-check fe-16"></i>
-                <span class="ml-3 item-text">Eğitimler</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="InsanKaynaklari" asp-controller="Training" asp-action="Report">
-                <i class="fe fe-user-check fe-16"></i>
-                <span class="ml-3 item-text">Eğitim Raporu</span>
-            </a>
-        </li>
-    }
-    @if (Model.Contains("İstatistik"))
-    {
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="Dashboard" asp-action="Index">
-                <i class="fe fe-home fe-16"></i>
-                <span class="ml-3 item-text">İstatistik Dashboard</span>
-            </a>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="HospitalTakip" asp-action="Index">
-                <i class="fe fe-check-square fe-16"></i>
-                <span class="ml-3 item-text">Hastane Takip</span>
-            </a>
-        </li>
-
-
-        <!-- ÖZEM Depo -->
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#depo-menu">
-                <i class="fe fe-truck fe-16"></i>
-                <span class="ml-3 item-text">ÖZEM Depo</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="depo-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Istatistik" asp-controller="Shipment" asp-action="Index">
-                        <i class="fe fe-list fe-14"></i>
-                        <span class="ml-1 item-text">Giden Listesi</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Istatistik" asp-controller="Shipment" asp-action="Create">
-                        <i class="fe fe-send fe-14"></i>
-                        <span class="ml-1 item-text">Hastane Test Gönder</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Istatistik" asp-controller="ShipmentUpload" asp-action="Index">
-                        <i class="fe fe-send fe-14"></i>
-                        <span class="ml-1 item-text">Toplu Test Gönder</span>
-                    </a>
-                </li>
-            </ul>
-        </li>
-
-        <!-- İstatistik İşlemleri -->
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#istatistik-menu">
-                <i class="fe fe-bar-chart-2 fe-16"></i>
-                <span class="ml-3 item-text">İstatistik İşlemleri</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="istatistik-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Istatistik" asp-controller="Usage" asp-action="Index">
-                        <i class="fe fe-clipboard fe-14"></i>
-                        <span class="ml-1 item-text">İstatistik Listesi</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Istatistik" asp-controller="Usage" asp-action="Create">
-                        <i class="fe fe-edit-2 fe-14"></i>
-                        <span class="ml-1 item-text">İstatistik Giriş</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Istatistik" asp-controller="Upload" asp-action="Index">
-                        <i class="fe fe-edit-2 fe-14"></i>
-                        <span class="ml-1 item-text">Toplu İstatistik Giriş</span>
-                    </a>
-                </li>
-            </ul>
-        </li>
-
-        <!-- Testler -->
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#test-menu">
-                <i class="fe fe-activity fe-16"></i>
-                <span class="ml-3 item-text">Testler</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="test-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Istatistik" asp-controller="Test" asp-action="Index">
-                        <i class="fe fe-list fe-14"></i>
-                        <span class="ml-1 item-text">Test Listesi</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Istatistik" asp-controller="Test" asp-action="Create">
-                        <i class="fe fe-plus-circle fe-14"></i>
-                        <span class="ml-1 item-text">Test Ekle</span>
-                    </a>
-                </li>
-            </ul>
-        </li>
-        <!-- Hastaneler -->
-        <li class="nav-item dropdown">
-            <a class="dropdown-toggle nav-link" data-toggle="collapse" aria-expanded="false" href="#hastane-menu">
-                <i class="fe fe-map-pin fe-16"></i>
-                <span class="ml-3 item-text">Hastaneler</span>
-            </a>
-            <ul class="collapse list-unstyled pl-4 w-100" id="hastane-menu">
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Istatistik" asp-controller="Hospital" asp-action="Index">
-                        <i class="fe fe-list fe-14"></i>
-                        <span class="ml-1 item-text">Hastane Listesi</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Istatistik" asp-controller="Hospital" asp-action="Create">
-                        <i class="fe fe-plus-circle fe-14"></i>
-                        <span class="ml-1 item-text">Hastane Ekle</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link pl-3" asp-area="Istatistik" asp-controller="HospitalTestSet" asp-action="Index">
-                        <i class="fe fe-plus-circle fe-14"></i>
-                        <span class="ml-1 item-text">Hastane Test Seti</span>
-                    </a>
-                </li>
-
-            </ul>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="HospitalBirim" asp-action="Index">
-                <i class="fe fe-grid fe-14"></i>
-                <span class="ml-1 item-text">Hastane Birimleri</span>
-            </a>
-        </li>
-        <!-- Raporlama -->
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="Report" asp-action="Index">
-                <i class="fe fe-pie-chart fe-16"></i>
-                <span class="ml-3 item-text">Raporlama</span>
-            </a>
-        </li>
-    }
-    @if (Model.Contains("İhale"))
-    {
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Ihale" asp-controller="Ihale" asp-action="Index">
-                <i class="fe fe-clipboard fe-16"></i>
-                <span class="ml-3 item-text">İhaleler</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Ihale" asp-controller="Ihale" asp-action="Create">
-                <i class="fe fe-plus-circle fe-16"></i>
-                <span class="ml-3 item-text">Yeni İhale</span>
-            </a>
-        </li>
-    }
-
-    @if (Model.Contains("IT"))
-    {
-        <li class="nav-item nav-section">
-            <span class="nav-section-text">Envanter & Zimmet</span>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="IT" asp-controller="Inventory" asp-action="Index">
-                <i class="fe fe-hard-drive fe-16"></i>
-                <span class="ml-3 item-text">Envanter</span>
-            </a>
-        </li>
-    }
-    @* ═══════════════════════════════════════════════════════════ *@
-    @* APLIKASYON ROLÜ *@
-    @* ═══════════════════════════════════════════════════════════ *@
-    @if (Model.Contains("Aplikasyon"))
-    {
-        <li class="sidebar-group-title">
-            <span class="group-icon">📋</span>
-            <span>Aplikasyon</span>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="Report" asp-action="Index">
-                <i class="fe fe-pie-chart fe-16"></i>
-                <span class="ml-3 item-text">Raporlama</span>
-            </a>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="HospitalTestSet" asp-action="Index">
-                <i class="fe fe-sliders fe-16"></i>
-                <span class="ml-3 item-text">Hastane Test Seti</span>
-            </a>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="Usage" asp-action="Index">
-                <i class="fe fe-clipboard fe-16"></i>
-                <span class="ml-3 item-text">İstatistik Listesi</span>
-            </a>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="Shipment" asp-action="Index">
-                <i class="fe fe-truck fe-16"></i>
-                <span class="ml-3 item-text">Gönderim Listesi</span>
-            </a>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="HospitalBirim" asp-action="Index">
-                <i class="fe fe-grid fe-16"></i>
-                <span class="ml-3 item-text">Hastane Birimleri</span>
-            </a>
-        </li>
-    }
-
-    @* ═══════════════════════════════════════════════════════════ *@
-    @* LOJİSTİK ROLÜ *@
-    @* ═══════════════════════════════════════════════════════════ *@
-    @if (Model.Contains("Lojistik"))
-    {
-        <li class="sidebar-group-title">
-            <span class="group-icon">🚚</span>
-            <span>Lojistik</span>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Lojistik" asp-controller="Dashboard" asp-action="Index">
-                <i class="fe fe-grid fe-16"></i>
-                <span class="ml-3 item-text">Dashboard</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Lojistik" asp-controller="Dogrulama" asp-action="Index">
-                <i class="fe fe-shield fe-16"></i>
-                <span class="ml-3 item-text">Sipariş Doğrulama</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Lojistik" asp-controller="StokOneri" asp-action="Index">
-                <i class="fe fe-package fe-16"></i>
-                <span class="ml-3 item-text">Stok Öneri</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Lojistik" asp-controller="Rapor" asp-action="Index">
-                <i class="fe fe-bar-chart-2 fe-16"></i>
-                <span class="ml-3 item-text">Stok Raporu</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Lojistik" asp-controller="HospitalEslesmesi" asp-action="Index">
-                <i class="fe fe-link fe-16"></i>
-                <span class="ml-3 item-text">Hastane Eşleştirme</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Lojistik" asp-controller="Dashboard" asp-action="SaglikRaporu">
-                <i class="fe fe-check-circle fe-16"></i>
-                <span class="ml-3 item-text">Veri Kontrol</span>
-            </a>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="Test" asp-action="Index">
-                <i class="fe fe-list fe-16"></i>
-                <span class="ml-3 item-text">Testler</span>
-            </a>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="Shipment" asp-action="Index">
-                <i class="fe fe-truck fe-16"></i>
-                <span class="ml-3 item-text">Giden Listesi</span>
-            </a>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="HospitalBirim" asp-action="Index">
-                <i class="fe fe-grid fe-16"></i>
-                <span class="ml-3 item-text">Hastane Birimleri</span>
-            </a>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="Report" asp-action="Index">
-                <i class="fe fe-pie-chart fe-16"></i>
-                <span class="ml-3 item-text">Raporlama</span>
-            </a>
-        </li>
-    }
-
-    @* ═══════════════════════════════════════════════════════════ *@
-    @* İSTATİSTİK GİRİŞ ROLÜ *@
-    @* ═══════════════════════════════════════════════════════════ *@
-    @if (Model.Contains("İstatistikGiris"))
-    {
-        <li class="sidebar-group-title">
-            <span class="group-icon">📊</span>
-            <span>İstatistik Giriş</span>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="Usage" asp-action="Create">
-                <i class="fe fe-edit-2 fe-16"></i>
-                <span class="ml-3 item-text">İstatistik Girişi</span>
-            </a>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="Usage" asp-action="Index">
-                <i class="fe fe-clipboard fe-16"></i>
-                <span class="ml-3 item-text">İstatistik Listesi</span>
-            </a>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="HospitalBirim" asp-action="Index">
-                <i class="fe fe-grid fe-16"></i>
-                <span class="ml-3 item-text">Hastane Birimleri</span>
-            </a>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="Istatistik" asp-controller="Report" asp-action="Index">
-                <i class="fe fe-pie-chart fe-16"></i>
-                <span class="ml-3 item-text">Raporlama</span>
-            </a>
-        </li>
-    }
-    @if (Model.Contains("Birim"))
-    {
-        <li class="sidebar-group-title">
-            <span class="group-icon">📊</span>
-            <span>Birim Fiyat Karşılaştırma</span>
-        </li>
-
-        <li class="nav-item">
-            <a class="nav-link" asp-area="BirimFiyat" asp-controller="Karsilastirma" asp-action="Index">
-                <i class="fe fe-home fe-16"></i>
-                <span class="ml-3 item-text">Ana Sayfa</span>
-            </a>
-        </li>
-
-       
+        <li class="sm-bos item-text">Size açık sayfa yok. Yöneticinizle görüşün.</li>
     }
 </ul>
+
+<script>
+    (function () {
+        var menu = document.getElementById('smMenu');
+        if (!menu) return;
+        var KEY = 'ozem.menu.acik';
+        var kayit = {};
+        try { kayit = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { kayit = {}; }
+
+        menu.querySelectorAll('.sm-grup').forEach(function (g) {
+            var ad = g.getAttribute('data-grup');
+            // Etkin sayfanın grubu her zaman açık; diğerleri kullanıcının son tercihi
+            if (!g.querySelector('.sm-link.aktif') && kayit.hasOwnProperty(ad)) {
+                g.classList.toggle('acik', !!kayit[ad]);
+            }
+            var btn = g.querySelector('.sm-grup-baslik');
+            btn.setAttribute('aria-expanded', g.classList.contains('acik'));
+            btn.addEventListener('click', function () {
+                var acik = !g.classList.contains('acik');
+                g.classList.toggle('acik', acik);
+                btn.setAttribute('aria-expanded', acik);
+                kayit[ad] = acik;
+                try { localStorage.setItem(KEY, JSON.stringify(kayit)); } catch (e) { }
+            });
+        });
+
+        var ara = document.getElementById('smAra');
+        if (ara) {
+            ara.addEventListener('input', function () {
+                var q = ara.value.trim().toLocaleLowerCase('tr-TR');
+                menu.classList.toggle('aramada', q.length > 0);
+                menu.querySelectorAll('.sm-grup').forEach(function (g) {
+                    var grupAdi = g.querySelector('.sm-grup-baslik').textContent.toLocaleLowerCase('tr-TR');
+                    var bulunan = 0;
+                    g.querySelectorAll('.nav-item').forEach(function (li) {
+                        var ok = !q || grupAdi.indexOf(q) >= 0 || li.textContent.toLocaleLowerCase('tr-TR').indexOf(q) >= 0;
+                        li.style.display = ok ? '' : 'none';
+                        if (ok) bulunan++;
+                    });
+                    g.style.display = bulunan ? '' : 'none';
+                });
+            });
+        }
+    })();
+</script>
