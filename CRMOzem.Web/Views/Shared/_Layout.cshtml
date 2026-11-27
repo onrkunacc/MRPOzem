@@ -22,6 +22,16 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
     <link rel="manifest" href="/app.webmanifest">
     <link rel="shortcut icon" href="~/favicon/ozemLogo.ico" />
+    @* iPhone / iPad: ana ekran simgesi ve tam ekran açılış (Apple manifest'i tam okumaz) *@
+    <meta name="theme-color" content="#102f3d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Özem" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="152x152" href="/icons/apple-touch-icon-152.png" />
+    <link rel="apple-touch-icon" sizes="167x167" href="/icons/apple-touch-icon-167.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <!-- Tema CSS (Açık & Koyu Mod) -->
     <link rel="stylesheet" href="~/tinydash-master/light/css/app-light.css" id="lightTheme">
     <link rel="stylesheet" href="~/tinydash-master/dark/css/app-dark.css" id="darkTheme" disabled>
@@ -37,6 +47,12 @@
                 <i class="fe fe-menu navbar-toggler-icon"></i>
             </button>
             <ul class="nav">
+                @* Uygulamayı indir — her rolde görünür; zaten uygulamadan açıldıysa js/uygulama-kur.js gizler *@
+                <li class="nav-item">
+                    <a class="nav-link my-2 uk-nav" href="#" data-uygulama-kur hidden title="Uygulamayı indir">
+                        <i class="fe fe-download fe-16"></i><span class="uk-nav-yazi">Uygulamayı indir</span>
+                    </a>
+                </li>
                 <li class="nav-item">
                     <div id="currentTime" class="nav-link my-2" style="font-weight: bold; font-size: 1rem;"></div>
                 </li>
@@ -162,6 +178,7 @@
                 .catch(error => console.log("Service Worker Hatası:", error));
         }
     </script>
+    <script src="~/js/uygulama-kur.js" asp-append-version="true"></script>
     <script>
         (function () {
         const skel = document.getElementById('pageSkeleton');

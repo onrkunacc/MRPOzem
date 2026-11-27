@@ -1,46 +1,57 @@
-﻿@model CRMOzem.Core.ViewModels.ShipmentViewModel
+@model CRMOzem.Core.ViewModels.ShipmentViewModel
+@using CRMOzem.Web.Areas.Istatistik.Models
+@using System.Globalization
 @{
     ViewData["Title"] = "Gönderim Düzenle";
     Layout = "~/Views/Shared/_Layout.cshtml";
+    var buAy = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    var secili = Model.Month == default ? AySecici.Anahtar(buAy) : AySecici.Anahtar(Model.Month);
 }
 
-<div class="card shadow-sm">
-    <div class="card-header">
-        <h5><i class="fa fa-edit me-2"></i> Gönderim Düzenle</h5>
+@section Scripts {
+    <script src="~/js/ay-secici.js" asp-append-version="true"></script>
+}
+
+<div class="ym">
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Gönderim listesi</a>
+            <h1>Gönderim Düzenle</h1>
+            <p>Tek bir kaydı düzeltin. Toplu giriş için <a asp-action="Create">Gönderim Girişi</a> ekranını kullanın.</p>
+        </div>
     </div>
-    <div class="card-body">
-        <form asp-action="Edit" method="post" class="row g-3">
-            @Html.AntiForgeryToken()
-            <input type="hidden" asp-for="Id" />
 
-            <div class="col-md-6">
-                <label asp-for="HospitalID" class="form-label"></label>
-                <select asp-for="HospitalID" asp-items="ViewBag.Hospitals" class="form-select"></select>
-                <span asp-validation-for="HospitalID" class="text-danger"></span>
-            </div>
+    <form asp-action="Edit" method="post" class="ym-kart ist-form">
+        @Html.AntiForgeryToken()
+        <input type="hidden" asp-for="Id" />
+        @if (!ViewData.ModelState.IsValid) { <div asp-validation-summary="All" class="ym-bildirim ym-bildirim-hata"></div> }
 
-            <div class="col-md-6">
-                <label asp-for="TestID" class="form-label"></label>
-                <select asp-for="TestID" asp-items="ViewBag.Tests" class="form-select"></select>
-                <span asp-validation-for="TestID" class="text-danger"></span>
+        <div class="ist-form-2">
+            <div class="ym-alan">
+                <label for="HospitalID">Hastane</label>
+                <select asp-for="HospitalID" asp-items="ViewBag.Hospitals" class="ym-girdi"></select>
+                <span asp-validation-for="HospitalID" class="ym-hata"></span>
             </div>
+            <div class="ym-alan">
+                <label for="TestID">Test</label>
+                <select asp-for="TestID" asp-items="ViewBag.Tests" class="ym-girdi"></select>
+                <span asp-validation-for="TestID" class="ym-hata"></span>
+            </div>
+            <div class="ym-alan">
+                <label for="ay">Ay</label>
+                <partial name="_AySecici" model='new AySecici { Ad = "Month", Id = "ay", Secili = secili, Ilk = buAy.AddYears(-3), Son = buAy.AddMonths(1), Etiket = "Ay" }' />
+                <span asp-validation-for="Month" class="ym-hata"></span>
+            </div>
+            <div class="ym-alan">
+                <label for="SentCount">Gönderilen miktar</label>
+                <input asp-for="SentCount" type="number" min="0" step="1" inputmode="numeric" class="ym-girdi ist-miktar" style="width:100%;text-align:left" />
+                <span asp-validation-for="SentCount" class="ym-hata"></span>
+            </div>
+        </div>
 
-            <div class="col-md-6">
-                <label asp-for="Month" class="form-label"></label>
-                <input asp-for="Month" type="month" class="form-control" />
-                <span asp-validation-for="Month" class="text-danger"></span>
-            </div>
-
-            <div class="col-md-6">
-                <label asp-for="SentCount" class="form-label"></label>
-                <input asp-for="SentCount" type="number" min="0" class="form-control" />
-                <span asp-validation-for="SentCount" class="text-danger"></span>
-            </div>
-
-            <div class="col-12 text-end">
-                <a asp-action="Index" class="btn btn-outline-secondary">Geri</a>
-                <button type="submit" class="btn btn-outline-primary"><i class="fa fa-save"></i> Güncelle</button>
-            </div>
-        </form>
-    </div>
+        <div style="display:flex; gap:.5rem; justify-content:flex-end; margin-top:.5rem">
+            <a asp-action="Index" class="ym-btn ym-btn-sade">Vazgeç</a>
+            <button type="submit" class="ym-btn ym-btn-ana"><i class="fe fe-save"></i> Kaydet</button>
+        </div>
+    </form>
 </div>

@@ -2,864 +2,351 @@
 @using Microsoft.AspNetCore.Mvc.Rendering
 @using CRMOzem.Core.Models
 @using CRMOzem.Core.ViewModels
+@using CRMOzem.Web.Areas.Istatistik.Models
+@using System.Globalization
 
 @{
     ViewData["Title"] = "Raporlama";
     Layout = "~/Views/Shared/_Layout.cshtml";
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
     var hospitals = ViewBag.Hospitals as List<SelectListItem> ?? new List<SelectListItem>();
     var startDate = ViewBag.StartDate as DateTime?;
     var endDate = ViewBag.EndDate as DateTime?;
-    var startVal = startDate?.ToString("yyyy-MM-dd") ?? "";
-    var endVal = endDate?.ToString("yyyy-MM-dd") ?? "";
-    var periyotAktif = startDate.HasValue && endDate.HasValue;
+    var donemModu = startDate.HasValue && endDate.HasValue;
+    var buAy = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    var gecenAy = buAy.AddMonths(-1);
+    var ilkAy = new DateTime(DateTime.Today.Year - 3, 1, 1);
+    var donem = Model?.IsPeriyotFiltreli == true;
+
+    string DurumSinif(StokDurum d) => d switch
+    {
+        StokDurum.Kritik => "ym-durum-tehlike",
+        StokDurum.Uyari => "ym-durum-bekliyor",
+        StokDurum.Iyi => "ym-durum-ok",
+        _ => "ym-durum-pasif"
+    };
+    string DurumIkon(StokDurum d) => d switch
+    {
+        StokDurum.Kritik => "fe-alert-octagon",
+        StokDurum.Uyari => "fe-alert-triangle",
+        StokDurum.Iyi => "fe-check-circle",
+        _ => "fe-minus-circle"
+    };
 }
+
+@section Scripts {
+    <script src="~/js/ay-secici.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            const trTR = 'tr-TR';
+            const form = document.getElementById('filtreForm');
+            const hastane = document.getElementById('hospitalSelect');
+            const bas = document.getElementById('basAy');
+            const bit = document.getElementById('bitAy');
+            const donemAlani = document.getElementById('donemAlani');
+            const acG = document.getElementById('aciklamaGuncel');
+            const acD = document.getElementById('aciklamaDonem');
+
+            function mod() { return (form.querySelector('input[name="_mod"]:checked') || {}).value || 'guncel'; }
+
+            // _mod formla gitmesin; "Güncel durum"da ay alanları kapalı (gönderilmez)
+            function modUygula() {
+                const d = mod() === 'donem';
+                donemAlani.hidden = !d; acD.hidden = !d; acG.hidden = d;
+                [bas, bit].forEach(s => s.disabled = !d);
+                window.ozemAySecici && window.ozemAySecici.guncelle();
+            }
+            form.querySelectorAll('input[name="_mod"]').forEach(r => r.addEventListener('change', () => {
+                modUygula();
+                if (mod() === 'guncel' && hastane.value) gonder();
+            }));
+
+            function gonder() {
+                form.querySelectorAll('input[name="_mod"]').forEach(r => r.disabled = true);
+                form.submit();
+            }
+            form.addEventListener('submit', (e) => {
+                e.preventDefault();
+                if (!hastane.value) { hastane.focus(); return; }
+                gonder();
+            });
+
+            // Bitiş başlangıçtan önce olamaz
+            bas.addEventListener('change', () => { if (bit.value && bit.value < bas.value) bit.value = bas.value; window.ozemAySecici.guncelle(); });
+            bit.addEventListener('change', () => { if (bas.value && bit.value < bas.value) bas.value = bit.value; window.ozemAySecici.guncelle(); });
+
+            hastane.addEventListener('change', () => { if (hastane.value) gonder(); });
+
+            // Hızlı dönemler
+            const pad = n => String(n).padStart(2, '0');
+            const anahtar = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+            function sec(sel, deger) {
+                if (![...sel.options].some(o => o.value === deger)) {
+                    const vals = [...sel.options].map(o => o.value).filter(Boolean).sort();
+                    deger = deger < vals[0] ? vals[0] : vals[vals.length - 1];
+                }
+                sel.value = deger;
+            }
+            document.querySelectorAll('[data-donem]').forEach(b => b.addEventListener('click', () => {
+                const n = new Date(); const buAy = new Date(n.getFullYear(), n.getMonth(), 1);
+                const gecen = new Date(buAy.getFullYear(), buAy.getMonth() - 1, 1);
+                let s, e;
+                switch (b.dataset.donem) {
+                    case 'buyil': s = new Date(n.getFullYear(), 0, 1); e = gecen < s ? s : gecen; break;
+                    case 'gecenyil': s = new Date(n.getFullYear() - 1, 0, 1); e = new Date(n.getFullYear() - 1, 11, 1); break;
+                    default: { const k = parseInt(b.dataset.donem, 10); e = gecen; s = new Date(gecen.getFullYear(), gecen.getMonth() - (k - 1), 1); }
+                }
+                sec(bas, anahtar(s)); sec(bit, anahtar(e));
+                window.ozemAySecici.guncelle();
+                if (hastane.value) gonder(); else hastane.focus();
+            }));
+
+            modUygula();
+
+            // ── Tablo süzgeçleri ──
+            const q = document.getElementById('q');
+            if (!q) return;
+            const fDurum = document.getElementById('filterDurum'), fTip = document.getElementById('filterTip'),
+                  fKat = document.getElementById('filterKategori'), fPf = document.getElementById('filterPlatform');
+            const rows = Array.from(document.querySelectorAll('#tbl tbody tr'));
+            const sayac = document.getElementById('sayac'), bos = document.getElementById('bosSonuc');
+
+            function suz() {
+                const query = (q.value || '').trim().toLocaleLowerCase(trTR);
+                let n = 0;
+                rows.forEach(r => {
+                    const ok = (!query || r.dataset.testname.includes(query) || r.dataset.sutcode.includes(query))
+                        && (fDurum.value === 'all' || r.dataset.durum === fDurum.value)
+                        && (fTip.value === 'all' || r.dataset.tip === fTip.value)
+                        && (!fKat.value || r.dataset.kategori === fKat.value)
+                        && (!fPf.value || r.dataset.platform === fPf.value);
+                    r.hidden = !ok; if (ok) n++;
+                });
+                sayac.textContent = n === rows.length ? `${n} test` : `${n} / ${rows.length} test`;
+                bos.hidden = n > 0;
+                document.querySelectorAll('[data-durum-sec]').forEach(k => k.classList.toggle('ist-kpi-secili', k.dataset.durumSec === fDurum.value && fDurum.value !== 'all'));
+            }
+            let t; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(suz, 120); });
+            [fDurum, fTip, fKat, fPf].forEach(s => s.addEventListener('change', suz));
+            document.querySelectorAll('[data-durum-sec]').forEach(k => k.addEventListener('click', () => {
+                fDurum.value = fDurum.value === k.dataset.durumSec ? 'all' : k.dataset.durumSec; suz();
+            }));
+        })();
+    </script>
 }
 
-<link rel="stylesheet" href="~/css/admin-dashboard.css" asp-append-version="true" />
-
-<style>
-    .rp-page {
-        padding: 1rem 0;
-    }
-
-    .rp-header {
-        background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
-        color: #fff;
-        padding: 1.75rem 1.5rem;
-        border-radius: 18px;
-        margin-bottom: 1.5rem;
-        box-shadow: 0 8px 28px rgba(14,165,233,.25);
-    }
-
-        .rp-header h1 {
-            margin: 0;
-            font-size: 1.5rem;
-            font-weight: 700;
-            display: flex;
-            align-items: center;
-            gap: .6rem;
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <h1>Raporlama</h1>
+            <p>Hastane bazında stok, tüketim ve "kaç ay yeter" analizi.</p>
+        </div>
+        @if (Model != null && Model.Rows.Count > 0)
+        {
+            <div class="ym-ust-sag">
+                <a class="ym-btn" asp-action="ExportExcel" asp-route-hospitalId="@Model.HospitalID"
+                   asp-route-startDate="@(Model.StartDate?.ToString("yyyy-MM-dd"))" asp-route-endDate="@(Model.EndDate?.ToString("yyyy-MM-dd"))">
+                    <i class="fe fe-download"></i> Excel
+                </a>
+                <a class="ym-btn" asp-action="ExportPdf" asp-route-hospitalId="@Model.HospitalID"
+                   asp-route-startDate="@(Model.StartDate?.ToString("yyyy-MM-dd"))" asp-route-endDate="@(Model.EndDate?.ToString("yyyy-MM-dd"))">
+                    <i class="fe fe-file-text"></i> PDF
+                </a>
+            </div>
         }
-
-        .rp-header p {
-            margin: .4rem 0 0;
-            opacity: .92;
-            font-size: .92rem;
-        }
-
-    .rp-card {
-        background: rgba(255,255,255,.78);
-        backdrop-filter: blur(10px);
-        border: 1px solid rgba(255,255,255,.6);
-        border-radius: 18px;
-        box-shadow: 0 4px 20px rgba(0,0,0,.04);
-        padding: 1.25rem;
-        margin-bottom: 1.25rem;
-    }
-
-    .rp-kpi-row {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 1rem;
-        margin-bottom: 1.25rem;
-    }
-
-    @@media (max-width: 992px) {
-        .rp-kpi-row {
-            grid-template-columns: repeat(2, 1fr);
-        }
-    }
-
-    @@media (max-width: 576px) {
-        .rp-kpi-row {
-            grid-template-columns: 1fr;
-        }
-    }
-
-    .rp-kpi {
-        background: rgba(255,255,255,.85);
-        backdrop-filter: blur(8px);
-        border: 1px solid rgba(255,255,255,.6);
-        border-radius: 16px;
-        padding: 1rem 1.1rem;
-        display: flex;
-        align-items: center;
-        gap: .85rem;
-        transition: transform .2s, box-shadow .2s;
-    }
-
-        .rp-kpi:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 24px rgba(0,0,0,.08);
-        }
-
-    .rp-kpi-icon {
-        width: 44px;
-        height: 44px;
-        border-radius: 12px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.4rem;
-        flex-shrink: 0;
-    }
-
-    .rp-kpi-primary .rp-kpi-icon {
-        background: linear-gradient(135deg,#0ea5e9,#0284c7);
-        color: #fff;
-    }
-
-    .rp-kpi-danger .rp-kpi-icon {
-        background: linear-gradient(135deg,#ef4444,#dc2626);
-        color: #fff;
-    }
-
-    .rp-kpi-warning .rp-kpi-icon {
-        background: linear-gradient(135deg,#f59e0b,#d97706);
-        color: #fff;
-    }
-
-    .rp-kpi-success .rp-kpi-icon {
-        background: linear-gradient(135deg,#10b981,#059669);
-        color: #fff;
-    }
-
-    .rp-kpi-label {
-        color: #64748b;
-        font-size: .78rem;
-        text-transform: uppercase;
-        letter-spacing: .03em;
-    }
-
-    .rp-kpi-value {
-        font-size: 1.5rem;
-        font-weight: 700;
-        color: #1e293b;
-        line-height: 1.1;
-    }
-
-    .rp-table-wrap {
-        background: rgba(255,255,255,.8);
-        backdrop-filter: blur(8px);
-        border: 1px solid rgba(255,255,255,.6);
-        border-radius: 16px;
-        overflow: hidden;
-    }
-
-    .rp-table {
-        width: 100%;
-        margin: 0;
-        font-size: .88rem;
-    }
-
-        .rp-table thead th {
-            position: sticky;
-            top: 0;
-            background: #f8fafc;
-            border-bottom: 2px solid #e2e8f0;
-            font-weight: 700;
-            text-transform: uppercase;
-            font-size: .72rem;
-            letter-spacing: .04em;
-            color: #475569;
-            padding: .75rem 1rem;
-            z-index: 1;
-        }
-
-        .rp-table tbody td {
-            padding: .65rem 1rem;
-            border-bottom: 1px solid #f1f5f9;
-            vertical-align: middle;
-        }
-
-        .rp-table tbody tr:hover {
-            background: rgba(14,165,233,.04);
-        }
-
-    .rp-row-kritik {
-        background: rgba(239,68,68,.06);
-    }
-
-    .rp-row-uyari {
-        background: rgba(245,158,11,.06);
-    }
-
-    .rp-row-iyi {
-        background: rgba(16,185,129,.04);
-    }
-
-    .rp-row-veriyok {
-        background: rgba(148,163,184,.04);
-        opacity: .8;
-    }
-
-    .rp-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: .25rem;
-        padding: .2rem .55rem;
-        font-size: .72rem;
-        border-radius: 999px;
-        font-weight: 600;
-    }
-
-    .rp-badge-sut {
-        background: #eef1f4;
-        color: #475569;
-        font-family: ui-monospace, monospace;
-        letter-spacing: .03em;
-    }
-
-    .rp-badge-kategori {
-        background: #eef2ff;
-        color: #4338ca;
-    }
-
-    .rp-badge-tip-adet {
-        background: linear-gradient(135deg,#6366f1,#4f46e5);
-        color: #fff;
-    }
-
-    .rp-badge-tip-kutu {
-        background: linear-gradient(135deg,#10b981,#059669);
-        color: #fff;
-    }
-
-    .rp-durum {
-        display: inline-flex;
-        align-items: center;
-        gap: .35rem;
-        padding: .25rem .65rem;
-        font-size: .76rem;
-        border-radius: 999px;
-        font-weight: 700;
-    }
-
-    .rp-durum-kritik {
-        background: #fef2f2;
-        color: #b91c1c;
-        border: 1px solid rgba(220,38,38,.3);
-    }
-
-    .rp-durum-uyari {
-        background: #fffbeb;
-        color: #b45309;
-        border: 1px solid rgba(245,158,11,.3);
-    }
-
-    .rp-durum-iyi {
-        background: #f0fdf4;
-        color: #047857;
-        border: 1px solid rgba(16,185,129,.3);
-    }
-
-    .rp-durum-veriyok {
-        background: #f8fafc;
-        color: #64748b;
-        border: 1px solid rgba(148,163,184,.3);
-    }
-
-    .rp-stok-positive {
-        color: #047857;
-        font-weight: 700;
-    }
-
-    .rp-stok-zero {
-        color: #94a3b8;
-        font-weight: 600;
-    }
-
-    .rp-stok-negative {
-        color: #b91c1c;
-        font-weight: 700;
-    }
-
-    .rp-kac-ay {
-        font-size: 1.05rem;
-        font-weight: 700;
-    }
-
-    .rp-btn-grad {
-        background: linear-gradient(135deg, #0ea5e9, #0284c7);
-        color: #fff;
-        border: none;
-        padding: .55rem 1.2rem;
-        border-radius: 10px;
-        font-weight: 600;
-        font-size: .87rem;
-        display: inline-flex;
-        align-items: center;
-        gap: .4rem;
-        transition: transform .15s;
-    }
-
-        .rp-btn-grad:hover {
-            transform: translateY(-1px);
-            color: #fff;
-        }
-
-    .rp-btn-excel {
-        background: linear-gradient(135deg, #10b981, #059669);
-        color: #fff;
-        border: none;
-        padding: .5rem 1rem;
-        border-radius: 10px;
-        font-weight: 600;
-        font-size: .85rem;
-        display: inline-flex;
-        align-items: center;
-        gap: .4rem;
-    }
-
-        .rp-btn-excel:hover {
-            color: #fff;
-            transform: translateY(-1px);
-        }
-
-    .rp-btn-pdf {
-        background: linear-gradient(135deg, #ef4444, #dc2626);
-        color: #fff;
-        border: none;
-        padding: .5rem 1rem;
-        border-radius: 10px;
-        font-weight: 600;
-        font-size: .85rem;
-        display: inline-flex;
-        align-items: center;
-        gap: .4rem;
-    }
-
-        .rp-btn-pdf:hover {
-            color: #fff;
-            transform: translateY(-1px);
-        }
-
-    .rp-empty {
-        text-align: center;
-        padding: 3rem 1rem;
-        color: #94a3b8;
-    }
-
-    .rp-empty-icon {
-        font-size: 3rem;
-        margin-bottom: 1rem;
-        opacity: .5;
-    }
-
-    .rp-search-wrap {
-        position: relative;
-    }
-
-        .rp-search-wrap i {
-            position: absolute;
-            left: 12px;
-            top: 50%;
-            transform: translateY(-50%);
-            color: #94a3b8;
-        }
-
-        .rp-search-wrap input {
-            padding-left: 35px;
-        }
-
-    .rp-info-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: .35rem;
-        padding: .3rem .65rem;
-        font-size: .8rem;
-        border-radius: 999px;
-        background: rgba(255,255,255,.7);
-        border: 1px solid rgba(0,0,0,.06);
-        color: #334155;
-        font-weight: 500;
-    }
-
-        .rp-info-pill strong {
-            color: #1e293b;
-            font-weight: 700;
-        }
-
-    .rp-btn-quick {
-        background: rgba(255,255,255,.7);
-        border: 1.5px solid #cbd5e1;
-        color: #475569;
-        padding: .35rem .8rem;
-        border-radius: 999px;
-        font-weight: 600;
-        font-size: .8rem;
-        transition: all .15s;
-        cursor: pointer;
-    }
-
-        .rp-btn-quick:hover {
-            background: #0ea5e9;
-            color: #fff;
-            border-color: #0ea5e9;
-            transform: translateY(-1px);
-        }
-</style>
-
-<div class="rp-page">
-
-    <div class="rp-header">
-        <h1>📊 Raporlama</h1>
-        <p>Hastane bazlı stok, tüketim ve kalan ay analizi — tüm testler tek tabloda.</p>
     </div>
 
-    @if (TempData["Error"] != null)
-    {
-        <div class="alert alert-danger">@TempData["Error"]</div>
-    }
-    @if (TempData["Warning"] != null)
-    {
-        <div class="alert alert-warning">@TempData["Warning"]</div>
-    }
+    @if (TempData["Error"] is string hata) { <div class="ym-bildirim ym-bildirim-hata"><i class="fe fe-alert-circle"></i><span>@hata</span></div> }
+    @if (TempData["Warning"] is string uyari) { <div class="ym-bildirim ym-bildirim-uyari"><i class="fe fe-alert-triangle"></i><span>@uyari</span></div> }
 
-    
-    <!-- ═══ HASTANE + DÖNEM SEÇİMİ ═══ -->
-    <div class="rp-card">
-        <form method="get" id="filterForm">
-            <div class="row g-3 align-items-end">
-                <div class="col-12 col-md-5">
-                    <label class="form-label fw-semibold">Hastane</label>
-                    <select name="hospitalId" class="form-select" id="hospitalSelect" required>
-                        <option value="">— Hastane seçiniz —</option>
-                        @foreach (var h in hospitals)
-                        {
-                            <option value="@h.Value" selected="@h.Selected">@h.Text</option>
-                        }
-                    </select>
-                </div>
-
-                <div class="col-6 col-md-3">
-                    <label class="form-label fw-semibold">Başlangıç</label>
-                    <input type="date" name="startDate" id="startDate" class="form-control" value="@startVal" />
-                </div>
-
-                <div class="col-6 col-md-3">
-                    <label class="form-label fw-semibold">Bitiş</label>
-                    <input type="date" name="endDate" id="endDate" class="form-control" value="@endVal" />
-                </div>
-
-                <div class="col-12 col-md-1">
-                    <button type="submit" class="rp-btn-grad w-100">
-                        <i class="fe fe-filter"></i> Uygula
-                    </button>
-                </div>
+    @* ═══ HASTANE + DÖNEM ═══ *@
+    <form method="get" id="filtreForm" class="ym-kart ist-filtre">
+        <div class="ist-filtre-satir">
+            <div class="ist-alan ist-alan-genis">
+                <label class="ym-etiket-kucuk" for="hospitalSelect">Hastane</label>
+                <select name="hospitalId" class="ym-girdi" id="hospitalSelect" required>
+                    <option value="">Hastane seçin…</option>
+                    @foreach (var h in hospitals)
+                    {
+                        <option value="@h.Value" selected="@h.Selected">@h.Text</option>
+                    }
+                </select>
             </div>
 
-            <!-- Hızlı butonlar -->
-          @*<div class="mt-3 d-flex flex-wrap gap-2 align-items-center">
-                <small class="text-muted fw-semibold me-2">Hızlı seçim:</small>
-                <button type="button" class="rp-btn-quick" data-period="all">🕐 Tüm Zamanlar</button>
-                <button type="button" class="rp-btn-quick" data-period="3m">Son 3 Ay</button>
-                <button type="button" class="rp-btn-quick" data-period="6m">Son 6 Ay</button>
-                <button type="button" class="rp-btn-quick" data-period="12m">Son 12 Ay</button>
-                <button type="button" class="rp-btn-quick" data-period="thisyear">Bu Yıl</button>
-                <button type="button" class="rp-btn-quick" data-period="lastyear">Geçen Yıl</button>
+            <div class="ist-alan">
+                <span class="ym-etiket-kucuk">Rapor türü</span>
+                <div class="ym-segment" role="radiogroup" aria-label="Rapor türü">
+                    <label><input type="radio" name="_mod" value="guncel" checked="@(!donemModu)" /><span>Güncel durum</span></label>
+                    <label><input type="radio" name="_mod" value="donem" checked="@donemModu" /><span>Dönem analizi</span></label>
+                </div>
+            </div>
+        </div>
 
-                @if (periyotAktif)
-                {
-                    <span class="ms-auto rp-info-pill" style="background: rgba(14,165,233,.15); border-color: #0ea5e9; color: #0369a1;">
-                        <i class="fe fe-calendar"></i>
-                        Dönem: <strong>@startDate.Value.ToString("dd.MM.yyyy") - @endDate.Value.ToString("dd.MM.yyyy")</strong>
-                    </span>
-                }
-            </div> *@
-        </form>
-    </div>
- 
+        <div class="ist-donem" id="donemAlani" hidden="@(!donemModu)">
+            <div class="ist-alan">
+                <label class="ym-etiket-kucuk" for="basAy">Başlangıç ayı</label>
+                <partial name="_AySecici" model='new AySecici { Ad = "startDate", Id = "basAy", Secili = startDate.HasValue ? AySecici.Anahtar(startDate.Value) : AySecici.Anahtar(gecenAy.AddMonths(-2)), Ilk = ilkAy, Son = buAy, Etiket = "Başlangıç ayı", Pasif = !donemModu }' />
+            </div>
+            <span class="ist-ok" aria-hidden="true">→</span>
+            <div class="ist-alan">
+                <label class="ym-etiket-kucuk" for="bitAy">Bitiş ayı</label>
+                <partial name="_AySecici" model='new AySecici { Ad = "endDate", Id = "bitAy", Secili = endDate.HasValue ? AySecici.Anahtar(endDate.Value) : AySecici.Anahtar(gecenAy), Ilk = ilkAy, Son = buAy, Etiket = "Bitiş ayı", Pasif = !donemModu }' />
+            </div>
+            <div class="ist-hizli" aria-label="Hızlı dönem">
+                <button type="button" class="ym-hizli" data-donem="1">Geçen ay</button>
+                <button type="button" class="ym-hizli" data-donem="3">Son 3 ay</button>
+                <button type="button" class="ym-hizli" data-donem="6">Son 6 ay</button>
+                <button type="button" class="ym-hizli" data-donem="12">Son 12 ay</button>
+                <button type="button" class="ym-hizli" data-donem="buyil">Bu yıl</button>
+                <button type="button" class="ym-hizli" data-donem="gecenyil">Geçen yıl</button>
+            </div>
+            <button type="submit" class="ym-btn ym-btn-ana ist-uygula"><i class="fe fe-check"></i> Raporu getir</button>
+        </div>
+
+        <div class="ist-aciklama" id="aciklamaGuncel" hidden="@donemModu">
+            <i class="fe fe-info"></i>
+            <span><b>Stok</b> = bugüne kadar gönderilen − bugüne kadar kullanılan. <b>Kaç ay yeter</b>, geçen ayın (@AySecici.Yazi(gecenAy)) tüketimine göre hesaplanır.</span>
+        </div>
+        <div class="ist-aciklama" id="aciklamaDonem" hidden="@(!donemModu)">
+            <i class="fe fe-info"></i>
+            <span>Yalnızca seçilen aylardaki gönderim ve kullanım toplanır. <b>Kaç ay yeter</b> = dönem farkı ÷ dönemin aylık ortalama tüketimi. Gün seçmeye gerek yok, aylar baştan sona dahil edilir.</span>
+        </div>
+    </form>
 
     @if (Model == null)
     {
-        <div class="rp-card text-center py-5">
-            <div class="rp-empty-icon">📋</div>
-            <h5 class="text-muted">Devam etmek için hastane seçiniz</h5>
-            <small class="text-muted">Şablona göre o hastanenin tüm test analizleri görünecek.</small>
+        <div class="ym-kart ym-bos ist-bos">
+            <i class="fe fe-bar-chart-2"></i>
+            <div><b>Hastane seçin</b></div>
+            <div class="ym-soluk">O hastanenin test setindeki bütün testler tek tabloda listelenir.</div>
         </div>
         return;
     }
 
     @if (Model.Rows.Count == 0)
     {
-        <div class="rp-card text-center py-5">
-            <div class="rp-empty-icon">⚠️</div>
-            <h5 class="text-muted">Bu hastanede henüz aktif test yok</h5>
-            <small class="text-muted">
-                Önce <a asp-action="Index" asp-controller="HospitalTestSet">Hastane Test Seti</a> ekranından
-                bu hastane için testleri aktif edin.
-            </small>
+        <div class="ym-kart ym-bos ist-bos">
+            <i class="fe fe-alert-triangle"></i>
+            <div><b>Bu hastanede aktif test yok</b></div>
+            <div class="ym-soluk">Önce <a asp-action="Index" asp-controller="HospitalTestSet">Hastane Test Seti</a> ekranından testleri aktif edin.</div>
         </div>
         return;
     }
 
-    <!-- ═══ KPI ŞERİT ═══ -->
-    <div class="rp-kpi-row">
-        <div class="rp-kpi rp-kpi-primary">
-            <div class="rp-kpi-icon">🧪</div>
-            <div>
-                <div class="rp-kpi-label">Toplam Test</div>
-                <div class="rp-kpi-value">@Model.ToplamTest</div>
-            </div>
-        </div>
-        <div class="rp-kpi rp-kpi-danger">
-            <div class="rp-kpi-icon">🚨</div>
-            <div>
-                <div class="rp-kpi-label">Kritik</div>
-                <div class="rp-kpi-value">@Model.KritikSayi</div>
-            </div>
-        </div>
-        <div class="rp-kpi rp-kpi-warning">
-            <div class="rp-kpi-icon">⚠️</div>
-            <div>
-                <div class="rp-kpi-label">Uyarı</div>
-                <div class="rp-kpi-value">@Model.UyariSayi</div>
-            </div>
-        </div>
-        <div class="rp-kpi rp-kpi-success">
-            <div class="rp-kpi-icon">✅</div>
-            <div>
-                <div class="rp-kpi-label">İyi Durumda</div>
-                <div class="rp-kpi-value">@Model.IyiSayi</div>
+    @* ═══ ÖZET ═══ *@
+    <div class="ist-baslik-satir">
+        <div>
+            <div class="ist-hastane">@Model.HospitalName</div>
+            <div class="ym-soluk">
+                @if (donem) { <span><i class="fe fe-calendar"></i> Dönem: <b>@Model.ReferenceMonthLabel</b></span> }
+                else { <span><i class="fe fe-calendar"></i> Güncel stok · tüketim referansı <b>@Model.ReferenceMonthLabel</b></span> }
             </div>
         </div>
     </div>
 
-    <!-- ═══ AKSİYONLAR + FİLTRELER ═══ -->
-    <div class="rp-card">
-        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
-            <div class="d-flex flex-wrap gap-2">
-                <span class="rp-info-pill">
-                    <i class="fe fe-home"></i> <strong>@Model.HospitalName</strong>
-                </span>
-                @if (Model.IsPeriyotFiltreli)
-                {
-                    <span class="rp-info-pill" style="background: rgba(14,165,233,.15); border-color: #0ea5e9;">
-                        <i class="fe fe-calendar"></i> Dönem: <strong>@Model.ReferenceMonthLabel</strong>
-                    </span>
-                }
-                else
-                {
-                    <span class="rp-info-pill">
-                        <i class="fe fe-calendar"></i> Referans: <strong>@Model.ReferenceMonthLabel</strong>
-                    </span>
-                }
-                @if (Model.VeriYokSayi > 0)
-                {
-                    <span class="rp-info-pill" style="background: rgba(148,163,184,.15);">
-                        <i class="fe fe-info"></i> Veri Yok: <strong>@Model.VeriYokSayi</strong>
-                    </span>
-                }
-            </div>
-            <a asp-action="ExportExcel"
-               asp-route-hospitalId="@Model.HospitalID"
-               asp-route-startDate="@(Model.StartDate?.ToString("yyyy-MM-dd"))"
-               asp-route-endDate="@(Model.EndDate?.ToString("yyyy-MM-dd"))"
-               class="rp-btn-excel">
-                <i class="fe fe-download"></i> Excel
-            </a>
-            <a asp-action="ExportPdf"
-               asp-route-hospitalId="@Model.HospitalID"
-               asp-route-startDate="@(Model.StartDate?.ToString("yyyy-MM-dd"))"
-               asp-route-endDate="@(Model.EndDate?.ToString("yyyy-MM-dd"))"
-               class="rp-btn-pdf">
-                <i class="fe fe-file-text"></i> PDF
-            </a>
-        </div>
-
-        <div class="mt-3 row g-2">
-            <div class="col-12 col-md-4">
-                <div class="rp-search-wrap">
-                    <i class="fe fe-search"></i>
-                    <input id="q" class="form-control" placeholder="Test adı veya Stok Kodu ile ara…">
-                </div>
-            </div>
-            <div class="col-6 col-md-2">
-                <select id="filterDurum" class="form-select">
-                    <option value="all">Tüm Durumlar</option>
-                    <option value="kritik">🔴 Kritik</option>
-                    <option value="uyari">🟡 Uyarı</option>
-                    <option value="iyi">🟢 İyi</option>
-                    <option value="veriyok">⚪ Veri Yok</option>
-                </select>
-            </div>
-            <div class="col-6 col-md-2">
-                <select id="filterTip" class="form-select">
-                    <option value="all">Tüm Tipler</option>
-                    <option value="adet">Sadece Adet</option>
-                    <option value="kutu">Sadece Kutu</option>
-                </select>
-            </div>
-            <div class="col-6 col-md-2">
-                <select id="filterKategori" class="form-select">
-                    <option value="">Tüm Kategoriler</option>
-                    @foreach (var k in Model.Rows
-                        .Where(r => !string.IsNullOrEmpty(r.Kategori))
-                        .Select(r => r.Kategori!)
-                        .Distinct()
-                        .OrderBy(x => x))
-                    {
-                        <option value="@k">@k</option>
-                    }
-                </select>
-            </div>
-            <div class="col-6 col-md-2">
-                <select id="filterPlatform" class="form-select">
-                    <option value="">Tüm Platformlar</option>
-                    @foreach (var p in Model.Rows
-                        .Where(r => !string.IsNullOrEmpty(r.Platform))
-                        .Select(r => r.Platform!)
-                        .Distinct()
-                        .OrderBy(x => x))
-                    {
-                        <option value="@p">@p</option>
-                    }
-                </select>
-            </div>
-        </div>
+    <div class="ym-izgara ym-izgara-4 ist-kpiler">
+        <button type="button" class="ym-kart ym-kpi ist-kpi" data-durum-sec="all">
+            <div class="ym-kpi-ad">Toplam test</div><div class="ym-kpi-deger">@Model.ToplamTest</div>
+            @if (Model.VeriYokSayi > 0) { <div class="ym-kpi-alt">@Model.VeriYokSayi testte veri yok</div> }
+        </button>
+        <button type="button" class="ym-kart ym-kpi ist-kpi ist-kpi-tehlike" data-durum-sec="kritik">
+            <div class="ym-kpi-ad">Kritik</div><div class="ym-kpi-deger">@Model.KritikSayi</div><div class="ym-kpi-alt">hemen sipariş</div>
+        </button>
+        <button type="button" class="ym-kart ym-kpi ist-kpi ist-kpi-uyari" data-durum-sec="uyari">
+            <div class="ym-kpi-ad">Uyarı</div><div class="ym-kpi-deger">@Model.UyariSayi</div><div class="ym-kpi-alt">yakında azalacak</div>
+        </button>
+        <button type="button" class="ym-kart ym-kpi ist-kpi ist-kpi-ok" data-durum-sec="iyi">
+            <div class="ym-kpi-ad">İyi durumda</div><div class="ym-kpi-deger">@Model.IyiSayi</div><div class="ym-kpi-alt">yeterli stok</div>
+        </button>
     </div>
 
-    <!-- ═══ TABLO ═══ -->
-    <div class="rp-table-wrap">
-        <div class="table-responsive">
-            <table class="rp-table" id="tbl">
+    @* ═══ TABLO ═══ *@
+    <div class="ym-kart">
+        <div class="ym-arac">
+            <div class="ist-ara">
+                <i class="fe fe-search"></i>
+                <input id="q" class="ym-girdi" placeholder="Test adı veya stok kodu…" autocomplete="off">
+            </div>
+            <select id="filterDurum" class="ym-girdi ist-sec" aria-label="Durum">
+                <option value="all">Tüm durumlar</option>
+                <option value="kritik">Kritik</option>
+                <option value="uyari">Uyarı</option>
+                <option value="iyi">İyi</option>
+                <option value="veriyok">Veri yok</option>
+            </select>
+            <select id="filterTip" class="ym-girdi ist-sec" aria-label="Tip">
+                <option value="all">Tüm tipler</option>
+                <option value="adet">Adet</option>
+                <option value="kutu">Kutu</option>
+            </select>
+            <select id="filterKategori" class="ym-girdi ist-sec" aria-label="Kategori">
+                <option value="">Tüm kategoriler</option>
+                @foreach (var k in Model.Rows.Where(r => !string.IsNullOrEmpty(r.Kategori)).Select(r => r.Kategori!).Distinct().OrderBy(x => x))
+                {
+                    <option value="@k">@k</option>
+                }
+            </select>
+            <select id="filterPlatform" class="ym-girdi ist-sec" aria-label="Platform">
+                <option value="">Tüm platformlar</option>
+                @foreach (var p in Model.Rows.Where(r => !string.IsNullOrEmpty(r.Platform)).Select(r => r.Platform!).Distinct().OrderBy(x => x))
+                {
+                    <option value="@p">@p</option>
+                }
+            </select>
+            <span class="ym-soluk ist-sayac" id="sayac">@Model.Rows.Count test</span>
+        </div>
+
+        <div class="ym-tablo-kap ist-tablo-kap">
+            <table class="ym-tablo ist-tablo" id="tbl">
                 <thead>
                     <tr>
-                        <th>Test Adı</th>
-                        <th style="width:110px;">Stok Kodu</th>
-                        <th style="width:120px;">Kategori</th>
-                        <th style="width:100px;">Platform</th>
-                        <th style="width:80px;">Tip</th>
-                        <th class="text-end" style="width:120px;">Toplam Gönderilen</th>
-                        <th class="text-end" style="width:120px;">Toplam Kullanılan</th>
-                        <th class="text-end" style="width:110px;">Stok</th>
-                        <th class="text-end" style="width:110px;">
-                            @(Model.IsPeriyotFiltreli ? "Aylık Ort. Tüketim" : "Geçen Ay Tüketim")
-                        </th>
-                        <th class="text-center" style="width:110px;">Kaç Ay Yeter</th>
-                        <th class="text-center" style="width:120px;">Durum</th>
+                        <th>Test</th>
+                        <th>Kategori · Platform</th>
+                        <th class="ym-sayi-h">@(donem ? "Dönemde gönderilen" : "Toplam gönderilen")</th>
+                        <th class="ym-sayi-h">@(donem ? "Dönemde kullanılan" : "Toplam kullanılan")</th>
+                        <th class="ym-sayi-h">@(donem ? "Dönem farkı" : "Stok")</th>
+                        <th class="ym-sayi-h">@(donem ? "Aylık ort. tüketim" : "Geçen ay tüketim")</th>
+                        <th class="ym-sayi-h">Kaç ay yeter</th>
+                        <th>Durum</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var r in Model.Rows)
                     {
-                        var rowClass = r.Durum switch
-                        {
-                            StokDurum.Kritik => "rp-row-kritik",
-                            StokDurum.Uyari => "rp-row-uyari",
-                            StokDurum.Iyi => "rp-row-iyi",
-                            _ => "rp-row-veriyok"
-                        };
-                        var tipClass = r.GirisTipi == TestGirisTipi.Kutu ? "rp-badge-tip-kutu" : "rp-badge-tip-adet";
-                        var stokClass = r.Stok > 0 ? "rp-stok-positive" : (r.Stok == 0 ? "rp-stok-zero" : "rp-stok-negative");
-                        var durumClass = r.Durum switch
-                        {
-                            StokDurum.Kritik => "rp-durum-kritik",
-                            StokDurum.Uyari => "rp-durum-uyari",
-                            StokDurum.Iyi => "rp-durum-iyi",
-                            _ => "rp-durum-veriyok"
-                        };
-                        var durumIcon = r.Durum switch
-                        {
-                            StokDurum.Kritik => "🔴",
-                            StokDurum.Uyari => "🟡",
-                            StokDurum.Iyi => "🟢",
-                            _ => "⚪"
-                        };
-
-                        <tr class="@rowClass"
-                            data-testname="@((r.TestName ?? "").ToLowerInvariant())"
+                        var stokSinif = r.Stok > 0 ? "" : r.Stok == 0 ? "ym-soluk" : "ist-eksi";
+                        <tr data-testname="@((r.TestName ?? "").ToLowerInvariant())"
                             data-sutcode="@((r.SutCode ?? "").ToLowerInvariant())"
                             data-tip="@r.GirisTipi.ToString().ToLowerInvariant()"
                             data-durum="@r.Durum.ToString().ToLowerInvariant()"
                             data-kategori="@(r.Kategori ?? "")"
-                            data-platform="@(r.Platform ?? "")">
-
-                            <td class="fw-semibold">@r.TestName</td>
-
+                            data-platform="@(r.Platform ?? "")"
+                            class="ist-satir-@r.Durum.ToString().ToLowerInvariant()">
                             <td>
-                                @if (!string.IsNullOrWhiteSpace(r.SutCode))
-                                {
-                                    <span class="rp-badge rp-badge-sut">@r.SutCode</span>
-                                }
-                                else
-                                {
-                                    <span class="text-muted">—</span>
-                                }
+                                <div class="ist-test">@r.TestName</div>
+                                @if (!string.IsNullOrWhiteSpace(r.SutCode)) { <span class="ym-kod">@r.SutCode</span> }
+                                @if (r.GirisTipi == TestGirisTipi.Kutu) { <span class="ym-cip ist-kutu-cip" title="Kutu ile takip edilir">Kutu</span> }
                             </td>
-
-                            <td>
-                                @if (!string.IsNullOrWhiteSpace(r.Kategori))
-                                {
-                                    <span class="rp-badge rp-badge-kategori">@r.Kategori</span>
-                                }
-                                else
-                                {
-                                    <span class="text-muted">—</span>
-                                }
+                            <td class="ist-kucuk">
+                                @(r.Kategori ?? "—")
+                                @if (!string.IsNullOrWhiteSpace(r.Platform)) { <div class="ym-soluk">@r.Platform</div> }
                             </td>
-
-                            <td>
-                                @if (!string.IsNullOrWhiteSpace(r.Platform))
-                                {
-                                    <small class="text-muted fw-semibold">@r.Platform</small>
-                                }
-                                else
-                                {
-                                    <span class="text-muted">—</span>
-                                }
+                            <td class="ym-sayi-h">@r.ToplamGonderilen.ToString("N0", tr)</td>
+                            <td class="ym-sayi-h">@r.ToplamKullanilan.ToString("N0", tr)</td>
+                            <td class="ym-sayi-h">
+                                <b class="@stokSinif">@r.Stok.ToString("N0", tr)</b>
+                                @if (r.StokKutu.HasValue && r.Stok > 0) { <div class="ym-soluk ist-kucuk">≈ @r.StokKutu.Value.ToString("N1", tr) kutu</div> }
                             </td>
-
-                            <td><span class="rp-badge @tipClass">@r.GirisTipi</span></td>
-
-                            <td class="text-end">@r.ToplamGonderilen.ToString("N0")</td>
-
-                            <td class="text-end">@r.ToplamKullanilan.ToString("N0")</td>
-
-                            <td class="text-end">
-                                <span class="@stokClass">@r.Stok.ToString("N0")</span>
-                                @if (r.StokKutu.HasValue && r.Stok > 0)
-                                {
-                                    <small class="text-muted d-block" style="font-size:.7rem;">
-                                        ≈ @r.StokKutu.Value.ToString("N1") kutu
-                                    </small>
-                                }
+                            <td class="ym-sayi-h">@(r.GecenAyTuketim > 0 ? r.GecenAyTuketim.ToString("N0", tr) : "—")</td>
+                            <td class="ym-sayi-h">
+                                @if (r.KacAyYeter.HasValue) { <b class="ist-kacay">@r.KacAyYeter.Value.ToString("N1", tr)</b><span class="ym-soluk"> ay</span> }
+                                else { <span class="ym-soluk">—</span> }
                             </td>
-
-                            <td class="text-end">
-                                @if (r.GecenAyTuketim > 0)
-                                {
-                                    @r.GecenAyTuketim.ToString("N0")
-                                }
-                                else
-                                {
-                                    <span class="text-muted">—</span>
-                                }
-                            </td>
-
-                            <td class="text-center">
-                                @if (r.KacAyYeter.HasValue)
-                                {
-                                    <span class="rp-kac-ay">@r.KacAyYeter.Value.ToString("N1")</span>
-                                    <small class="text-muted d-block" style="font-size:.7rem;">ay</small>
-                                }
-                                else
-                                {
-                                    <span class="text-muted">—</span>
-                                }
-                            </td>
-
-                            <td class="text-center">
-                                <span class="rp-durum @durumClass">@durumIcon @r.DurumText</span>
-                            </td>
+                            <td><span class="ym-durum @DurumSinif(r.Durum)"><i class="fe @DurumIkon(r.Durum)"></i>@r.DurumText</span></td>
                         </tr>
                     }
                 </tbody>
             </table>
+            <div class="ym-bos" id="bosSonuc" hidden>Bu süzgeçle test yok.</div>
         </div>
     </div>
-
 </div>
-
-@section Scripts {
-    <script>
-        (function () {
-            const trTR = 'tr-TR';
-   
-            const hospitalSel = document.getElementById('hospitalSelect');
-            const startInput = document.getElementById('startDate');
-            const endInput = document.getElementById('endDate');
-            const filterForm = document.getElementById('filterForm');
-
-            function pad(n) { return n.toString().padStart(2, '0'); }
-            function fmt(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
-
-            document.querySelectorAll('.rp-btn-quick').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const period = btn.getAttribute('data-period');
-                    const now = new Date();
-                    let start = null, end = null;
-
-                    switch (period) {
-                        case 'all':
-                            start = ''; end = '';
-                            break;
-                        case '3m':
-                            end = fmt(now);
-                            start = fmt(new Date(now.getFullYear(), now.getMonth() - 2, 1));
-                            break;
-                        case '6m':
-                            end = fmt(now);
-                            start = fmt(new Date(now.getFullYear(), now.getMonth() - 5, 1));
-                            break;
-                        case '12m':
-                            end = fmt(now);
-                            start = fmt(new Date(now.getFullYear(), now.getMonth() - 11, 1));
-                            break;
-                        case 'thisyear':
-                            start = fmt(new Date(now.getFullYear(), 0, 1));
-                            end = fmt(now);
-                            break;
-                        case 'lastyear':
-                            start = fmt(new Date(now.getFullYear() - 1, 0, 1));
-                            end = fmt(new Date(now.getFullYear() - 1, 11, 31));
-                            break;
-                    }
-
-                    startInput.value = start;
-                    endInput.value = end;
-
-                    if (hospitalSel.value) {
-                        filterForm.submit();
-                    }
-                });
-            });
-
-            // Hastane değişince otomatik submit (mevcut değerleri koru)
-            hospitalSel?.addEventListener('change', () => {
-                if (hospitalSel.value) filterForm.submit();
-            });
-            const q = document.getElementById('q');
-            const filterDurum = document.getElementById('filterDurum');
-            const filterTip = document.getElementById('filterTip');
-            const filterKategori = document.getElementById('filterKategori');
-            const filterPlatform = document.getElementById('filterPlatform');
-            const rows = Array.from(document.querySelectorAll('#tbl tbody tr'));
-
-            function applyFilter() {
-                const query = (q.value || '').trim().toLocaleLowerCase(trTR);
-                const dur = filterDurum.value;
-                const tip = filterTip.value;
-                const kat = filterKategori.value;
-                const pf = filterPlatform.value;
-
-                rows.forEach(r => {
-                    const tn = r.getAttribute('data-testname') || '';
-                    const sc = r.getAttribute('data-sutcode') || '';
-                    const rTip = r.getAttribute('data-tip') || '';
-                    const rDur = r.getAttribute('data-durum') || '';
-                    const rKat = r.getAttribute('data-kategori') || '';
-                    const rPf = r.getAttribute('data-platform') || '';
-
-                    const matchQ = !query || tn.includes(query) || sc.includes(query);
-                    const matchDur = dur === 'all' || rDur === dur;
-                    const matchTip = tip === 'all' || rTip === tip;
-                    const matchKat = !kat || rKat === kat;
-                    const matchPf = !pf || rPf === pf;
-
-                    r.style.display = (matchQ && matchDur && matchTip && matchKat && matchPf) ? '' : 'none';
-                });
-            }
-
-            let t = null;
-            q.addEventListener('input', () => {
-                clearTimeout(t);
-                t = setTimeout(applyFilter, 150);
-            });
-            filterDurum.addEventListener('change', applyFilter);
-            filterTip.addEventListener('change', applyFilter);
-            filterKategori.addEventListener('change', applyFilter);
-            filterPlatform.addEventListener('change', applyFilter);
-        })();
-    </script>
-}

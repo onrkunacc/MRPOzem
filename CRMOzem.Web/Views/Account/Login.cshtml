@@ -14,6 +14,12 @@
     <meta name="theme-color" content="#102f3d" />
     <title>Giriş Yap - Özem MRP</title>
     <link rel="shortcut icon" href="~/favicon/ozemLogo.ico" />
+    <link rel="manifest" href="/app.webmanifest">
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Özem" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <style>
 
         :root {
@@ -101,6 +107,7 @@
         .form-utility { border-top: 1px solid var(--line); margin-top: 29px; padding-top: 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
         .utility-label { display: inline-flex; align-items: center; gap: 6px; color: #71838e; font-size: 10px; }
         .utility-label .icon { width: 14px; height: 14px; }
+        .text-button[hidden] { display: none; }
         .text-button { border: 0; background: transparent; padding: 6px 0; display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: var(--accent); font-size: 11px; font-weight: 600; }
         .text-button:hover { text-decoration: underline; text-underline-offset: 4px; }
         .text-button .icon { width: 15px; height: 15px; }
@@ -301,6 +308,7 @@
                 <p class="account-switch">Henüz hesabınız yok mu? <a asp-action="Register" asp-controller="Account">Hesap oluşturun</a></p>
                 <div class="form-utility">
                     <span class="utility-label"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z"/><path d="m8 12 3 3 5-6"/></svg> Kurumsal hesap erişimi</span>
+                    <button class="text-button" type="button" data-uygulama-kur hidden><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg> Uygulamayı indir</button>
                     <button class="text-button" type="button" id="openInvoiceInfo" aria-haspopup="dialog" aria-controls="invoiceInfoModal"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M14 3v6h6M8 13h8m-8 4h5"/></svg> Fatura bilgileri</button>
                 </div>
             </section>
@@ -338,6 +346,7 @@
     </dialog>
 
     <script src="~/tinydash-master/light/js/jquery.min.js"></script>
+    <script src="~/js/uygulama-kur.js" asp-append-version="true"></script>
     @* Layout = null: doğrulama partial'ı bir section yerine doğrudan yüklenir. *@
     <partial name="_ValidationScriptsPartial" />
 

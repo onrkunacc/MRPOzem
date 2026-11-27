@@ -1,0 +1,58 @@
+@model CRMOzem.Web.Areas.Istatistik.Models.ListeGovde
+@using CRMOzem.Web.Areas.Istatistik.Models
+@* Gönderim / İstatistik listelerinin ortak gövdesi. Satırları js/ist-liste.js çizer. *@
+
+<div class="ym-izgara ym-izgara-4 ist-kpiler">
+    <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">@Model.ToplamEtiket</div><div class="ym-kpi-deger" id="kpiToplam">—</div><div class="ym-kpi-alt" id="kpiDonem">tüm aylar</div></div>
+    <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Hastane</div><div class="ym-kpi-deger" id="kpiHastane">—</div></div>
+    <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Farklı test</div><div class="ym-kpi-deger" id="kpiTest">—</div></div>
+    <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Kayıt</div><div class="ym-kpi-deger" id="kpiKayit">—</div></div>
+</div>
+
+<div class="ym-kart">
+    <div class="ym-arac ist-liste-arac">
+        <div class="ist-ara">
+            <i class="fe fe-search"></i>
+            <input type="search" class="ym-girdi" id="q" placeholder="Hastane veya test ara…" autocomplete="off" />
+        </div>
+        <select class="ym-girdi ist-sec" id="hospitalId" aria-label="Hastane"><option value="">Tüm hastaneler</option></select>
+        <select class="ym-girdi ist-sec" id="testId" aria-label="Test"><option value="">Tüm testler</option></select>
+    </div>
+    <div class="ym-arac ist-liste-arac">
+        <span class="ym-etiket-kucuk">Dönem</span>
+        <partial name="_AySecici" model='new AySecici { Id = "basAy", Ilk = Model.Ilk, Son = Model.Son, BosEtiket = "İlk ay", Etiket = "Başlangıç ayı" }' />
+        <span class="ym-soluk">–</span>
+        <partial name="_AySecici" model='new AySecici { Id = "bitAy", Ilk = Model.Ilk, Son = Model.Son, BosEtiket = "Son ay", Etiket = "Bitiş ayı" }' />
+        <button type="button" class="ym-hizli" data-liste-donem="bu">Son ay</button>
+        <button type="button" class="ym-hizli" data-liste-donem="3">Son 3 ay</button>
+        <button type="button" class="ym-hizli" data-liste-donem="yil">Bu yıl</button>
+        <button type="button" class="ym-btn ym-btn-sade ym-btn-kucuk" id="temizle"><i class="fe fe-x"></i> Temizle</button>
+    </div>
+
+    <div class="ym-tablo-kap ist-tablo-kap">
+        <table class="ym-tablo ist-tablo" id="liste">
+            <thead>
+                <tr>
+                    <th class="ist-sirala" data-sirala="hospitalName">Hastane<span class="ist-yon"></span></th>
+                    <th class="ist-sirala" data-sirala="testName">Test<span class="ist-yon"></span></th>
+                    <th class="ist-sirala" data-sirala="ay">Ay<span class="ist-yon"></span></th>
+                    <th class="ist-sirala ym-sayi-h" data-sirala="adet">@Model.MiktarBaslik<span class="ist-yon"></span></th>
+                    <th class="ist-islem"><span class="sr-only">İşlemler</span></th>
+                </tr>
+            </thead>
+            <tbody><tr><td colspan="5" class="ym-bos">Yükleniyor…</td></tr></tbody>
+        </table>
+    </div>
+
+    <div class="ym-sayfalama">
+        <span id="sayfaBilgi"></span>
+        <select class="ym-girdi ist-sayfa-boyu" id="sayfaBoyu" aria-label="Sayfa başına kayıt">
+            <option value="20" selected>20 / sayfa</option>
+            <option value="50">50 / sayfa</option>
+            <option value="100">100 / sayfa</option>
+        </select>
+        <div class="ym-sag ist-sayfalar" id="sayfalar"></div>
+    </div>
+</div>
+
+<form id="silForm" method="post" hidden>@Html.AntiForgeryToken()</form>

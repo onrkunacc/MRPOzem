@@ -28,7 +28,6 @@
         <div class="ym-ust-sag">
             @if (Model.IzinAcik) { <a class="ym-btn" asp-controller="LeaveRequest" asp-action="Create"><i class="fe fe-calendar"></i> İzin talebi</a> }
             @if (Model.MasrafAcik) { <a class="ym-btn ym-btn-ana" asp-controller="ExpenseReport" asp-action="HizliEkle"><i class="fe fe-plus"></i> Masraf ekle</a> }
-            <button id="installPwaBtn" class="ym-btn" type="button" style="display:none"><i class="fe fe-download"></i> Masaüstüne kaydet</button>
         </div>
     </div>
 
@@ -208,16 +207,3 @@
     </div>
 </div>
 
-<script>
-    // PWA kurulum düğmesi
-    (function () {
-        let istem;
-        const btn = document.getElementById('installPwaBtn');
-        window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); istem = e; btn.style.display = ''; });
-        btn.addEventListener('click', function () {
-            if (!istem) return;
-            istem.prompt();
-            istem.userChoice.finally(function () { istem = null; btn.style.display = 'none'; });
-        });
-    })();
-</script>

@@ -1,0 +1,34 @@
+@model CRMOzem.Web.Areas.Istatistik.Models.AySecici
+@using CRMOzem.Web.Areas.Istatistik.Models
+@{
+    var aylar = Model.Aylar().ToList();
+    // Seçili ay listede yoksa (ör. çok eski bir kayıt) yine de gösterilsin
+    if (!string.IsNullOrEmpty(Model.Secili)
+        && DateTime.TryParseExact(Model.Secili + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var sec)
+        && !aylar.Contains(sec))
+    {
+        aylar.Add(sec);
+        aylar = aylar.OrderByDescending(x => x).ToList();
+    }
+}
+<div class="ym-ay-secici">
+    <button type="button" class="ym-ay-ok" data-ay-yon="-1" title="Önceki ay" aria-label="Önceki ay" disabled="@Model.Pasif"><i class="fe fe-chevron-left"></i></button>
+    <select class="ym-girdi" name="@Model.Ad" id="@Model.Id" aria-label="@Model.Etiket" data-ay-secici
+            data-otomatik="@(Model.OtomatikGonder ? "1" : null)" disabled="@Model.Pasif">
+        @if (Model.BosEtiket != null)
+        {
+            <option value="">@Model.BosEtiket</option>
+        }
+        @foreach (var yil in aylar.GroupBy(a => a.Year))
+        {
+            <optgroup label="@yil.Key">
+                @foreach (var a in yil)
+                {
+                    var k = AySecici.Anahtar(a);
+                    <option value="@k" selected="@(k == Model.Secili)">@AySecici.Yazi(a)</option>
+                }
+            </optgroup>
+        }
+    </select>
+    <button type="button" class="ym-ay-ok" data-ay-yon="1" title="Sonraki ay" aria-label="Sonraki ay" disabled="@Model.Pasif"><i class="fe fe-chevron-right"></i></button>
+</div>
