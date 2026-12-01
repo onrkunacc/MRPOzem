@@ -1,0 +1,127 @@
+@model ProformaOnizlemeVm
+@using System.Globalization
+@{
+    ViewData["Title"] = "Proforma Önizleme";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+    var k = Model.Kota;
+    string Fiyat(decimal? d) => d.HasValue ? "$" + d.Value.ToString("#,##0.00##", tr) : "—";
+}
+
+@await Html.PartialAsync("_KotaDesignSystem")
+@await Html.PartialAsync("_KotaEkStil")
+
+<div class="kt-page">
+    <div class="kt-header">
+        <div class="kt-header-inner">
+            <div class="kt-header-title">
+                <div class="kt-header-icon"><i class="fas fa-magnifying-glass"></i></div>
+                <div>
+                    <h1>Proforma önizleme</h1>
+                    <p><span class="text-strong">@k.Gorunen</span> · @Model.DosyaAdi</p>
+                </div>
+            </div>
+            <div class="kt-header-actions">
+                <a class="kt-btn kt-btn-ghost" href="@Url.Action("Proforma", new { kotaId = k.KotaID })"><i class="fas fa-xmark"></i> Vazgeç</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="kg-bildirim bilgi"><i class="fas fa-table-columns"></i><span>Okunan kolonlar: <b>@Model.KolonOzeti</b>. Yanlışsa Excel'deki başlıkları "Ref Numarası / Ürün Adı / Birim Fiyat" yapıp yeniden yükleyin.</span></div>
+    @if (Model.Uyarilar.Count > 0)
+    {
+        <div class="kg-bildirim uyari">
+            <i class="fas fa-triangle-exclamation"></i>
+            <div><b>@Model.Uyarilar.Count uyarı</b><ul style="margin:6px 0 0; padding-left:18px">@foreach (var u in Model.Uyarilar.Take(15)) { <li>@u</li> }</ul></div>
+        </div>
+    }
+
+    <div class="kt-kpi-grid">
+        <div class="kt-kpi accent-primary"><div class="kt-kpi-head"><div class="kt-kpi-label">Yeni ürün</div><div class="kt-kpi-icon"><i class="fas fa-plus"></i></div></div><div class="kt-kpi-value">@Model.YeniSayisi</div></div>
+        <div class="kt-kpi accent-warn"><div class="kt-kpi-head"><div class="kt-kpi-label">Fiyatı değişen</div><div class="kt-kpi-icon"><i class="fas fa-arrows-rotate"></i></div></div><div class="kt-kpi-value">@Model.DegisenSayisi</div></div>
+        <div class="kt-kpi accent-dark"><div class="kt-kpi-head"><div class="kt-kpi-label">Aynı kalan</div><div class="kt-kpi-icon"><i class="fas fa-equals"></i></div></div><div class="kt-kpi-value">@Model.AyniSayisi</div></div>
+        <div class="kt-kpi accent-neg"><div class="kt-kpi-head"><div class="kt-kpi-label">Yeni dosyada olmayan</div><div class="kt-kpi-icon"><i class="fas fa-minus"></i></div></div><div class="kt-kpi-value">@Model.CikacakSayisi</div></div>
+    </div>
+
+    <form method="post" action="@Url.Action("ProformaOnayla")" class="kt-card kt-card-flush" id="onayForm">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="kotaId" value="@k.KotaID" />
+        <input type="hidden" name="veriJson" value="@Model.VeriJson" />
+
+        <div class="kg-arac">
+            <div class="kg-ara"><i class="fas fa-search"></i><input type="search" class="kt-input" id="ara" placeholder="Ref veya ürün…" autocomplete="off" /></div>
+            <span class="kg-kucuk kg-soluk" id="sayac">@Model.Satirlar.Count satır</span>
+        </div>
+        <div class="kt-table-wrap" style="max-height:60vh; overflow:auto">
+            <table class="kt-table" id="tablo">
+                <thead>
+                    <tr>
+                        <th>Durum</th>
+                        <th>Ref numarası</th>
+                        <th>Ürün adı</th>
+                        <th class="text-right">Kayıtlı fiyat</th>
+                        <th class="text-right">Yeni fiyat</th>
+                        <th class="text-right">Değişim</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in Model.Satirlar)
+                    {
+                        var (sinif, rozet, rozetSinif) = s.Durum switch
+                        {
+                            ProformaKarsilastirmaDurum.Yeni => ("kg-satir-yeni", "Yeni", "kt-badge-primary"),
+                            ProformaKarsilastirmaDurum.Degisti => ("kg-satir-degisti", "Değişti", "kt-badge-warning"),
+                            ProformaKarsilastirmaDurum.Cikacak => ("kg-satir-cikacak", "Dosyada yok", "kt-badge-danger"),
+                            _ => ("", "Aynı", "kt-badge-secondary")
+                        };
+                        <tr class="@sinif" data-ara="@($"{s.RefNo} {s.UrunAdi}".ToLower(tr))" data-durum="@s.Durum">
+                            <td><span class="kt-badge @rozetSinif">@rozet</span></td>
+                            <td><span class="kg-ref">@s.RefNo</span></td>
+                            <td>@(s.UrunAdi ?? "—")</td>
+                            <td class="text-right kg-sayi kg-soluk">@Fiyat(s.EskiFiyat)</td>
+                            <td class="text-right kg-sayi kt-money-strong">@Fiyat(s.YeniFiyat)</td>
+                            <td class="text-right kg-sayi">
+                                @if (s.DegisimYuzde is decimal y && y != 0)
+                                {
+                                    <span class="@(y > 0 ? "kg-artis" : "kg-dusus")">@(y > 0 ? "+" : "")@y.ToString("N1", tr)%</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div class="kt-empty" id="bosSonuc" hidden><p>Aramaya uyan satır yok.</p></div>
+        </div>
+
+        <div class="kg-alt">
+            @if (Model.CikacakSayisi > 0)
+            {
+                <label class="kg-onay">
+                    <input type="checkbox" name="listedeOlmayanlariSil" value="true" />
+                    <span>Yeni dosyada olmayan <b>@Model.CikacakSayisi ürünü</b> listeden çıkar</span>
+                </label>
+            }
+            else
+            {
+                <span class="kg-kucuk kg-soluk">@(Model.IlkYukleme ? $"{Model.YeniSayisi} ürün listeye kaydedilecek." : "Değişiklikleri kontrol edin.")</span>
+            }
+            <div class="kg-sag">
+                <a class="kt-btn kt-btn-secondary" href="@Url.Action("Proforma", new { kotaId = k.KotaID })">Vazgeç</a>
+                <button type="submit" class="kt-btn kt-btn-primary" @(Model.YeniSayisi + Model.DegisenSayisi + Model.CikacakSayisi == 0 ? "disabled" : "")>
+                    <i class="fas fa-check"></i> Kaydet
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<script src="~/js/kota-gider.js" asp-append-version="true"></script>
+<script>
+    kgAra('ara', '#tablo tbody tr', 'sayac', 'bosSonuc', 'satır');
+    document.getElementById('onayForm').addEventListener('submit', function (e) {
+        if (this.dataset.g) { e.preventDefault(); return; }
+        this.dataset.g = '1';
+        const b = this.querySelector('button[type=submit]'); b.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Kaydediliyor…';
+        setTimeout(() => b.disabled = true, 0);
+    });
+</script>

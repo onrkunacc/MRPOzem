@@ -1,0 +1,314 @@
+@model KotaGiderHesapVm
+@using System.Globalization
+@{
+    var h = Model.Hesap;
+    var k = Model.Kota;
+    ViewData["Title"] = "Gider Hesabı · " + Model.DonemAd;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+    var inv = CultureInfo.InvariantCulture;
+    string Fiyat(decimal? d) => d.HasValue ? "$" + d.Value.ToString("#,##0.00##", tr) : "—";
+    var kurTarihi = (h.KurTarihi ?? DateTime.Today).ToString("yyyy-MM-dd", inv);
+}
+
+@await Html.PartialAsync("_KotaDesignSystem")
+@await Html.PartialAsync("_KotaEkStil")
+
+<div class="kt-page">
+    <div class="kt-header">
+        <div class="kt-header-inner">
+            <div class="kt-header-title">
+                <div class="kt-header-icon"><i class="fas fa-calculator"></i></div>
+                <div>
+                    <h1>Gider Hesabı · @Model.DonemAd</h1>
+                    <p><span class="text-strong">@k.Gorunen</span>@(string.IsNullOrEmpty(h.StokDosyaAdi) ? "" : " · " + h.StokDosyaAdi)</p>
+                </div>
+            </div>
+            <div class="kt-header-actions">
+                <a class="kt-btn kt-btn-ghost" href="@Url.Action("Index", new { kotaId = k.KotaID })"><i class="fas fa-arrow-left"></i> Hesaplar</a>
+                <a class="kt-btn kt-btn-ghost" href="@Url.Action("Proforma", new { kotaId = k.KotaID })"><i class="fas fa-tags"></i> Fiyat listesi</a>
+                <a class="kt-btn kt-btn-dark" href="@Url.Action("HesapExcel", new { id = h.KotaGiderHesapID })" data-kayit-uyar><i class="fas fa-file-excel"></i> Excel</a>
+            </div>
+        </div>
+    </div>
+
+    @await Html.PartialAsync("_KotaBildirimler")
+
+    <form method="post" action="@Url.Action("HesapKaydet")" id="hesapForm">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="id" value="@h.KotaGiderHesapID" />
+        <input type="hidden" name="fiyatlarJson" id="fiyatlarJson" />
+
+        @* ═══ DİP TOPLAM ═══ *@
+        <div class="kg-dip">
+            <div>
+                <div class="kg-dip-ad">Dip toplam · USD</div>
+                <div class="kg-dip-deger" id="topUsd">$@h.ToplamUsd.ToString("N2", tr)</div>
+                <div class="kg-dip-alt">
+                    @if (Model.Onceki != null)
+                    {
+                        var fark = h.ToplamUsd - Model.Onceki.ToplamUsd;
+                        <span>Önceki hesap (@Model.Onceki.DonemAd): $@Model.Onceki.ToplamUsd.ToString("N2", tr)</span>
+                        <span id="oncekiFark" data-onceki="@Model.Onceki.ToplamUsd.ToString(inv)" style="margin-left:6px; color:@(fark > 0 ? "#fca5a5" : "#6ee7b7")">@(fark > 0 ? "+" : fark < 0 ? "−" : "")$@Math.Abs(fark).ToString("N2", tr)</span>
+                    }
+                    else { <span>@h.KalemSayisi kalem · @Model.ToplamAdet.ToString("N0", tr) adet</span> }
+                </div>
+            </div>
+            <div>
+                <div class="kg-dip-ad">Kur · USD/TL</div>
+                <div class="kg-dip-deger" id="kurGoster">@(h.Kur > 0 ? h.Kur.ToString("N4", tr) : "—")</div>
+                <div class="kg-kur">
+                    <input type="date" name="kurTarihi" id="kurTarihi" value="@kurTarihi" aria-label="Kur tarihi" />
+                    <label><input type="checkbox" name="kurElle" id="kurElle" value="true" @(h.KurElle ? "checked" : "") /> elle</label>
+                    <input class="kg-kur-deger" name="kur" id="kurDeger" inputmode="decimal" value="@(h.Kur > 0 ? h.Kur.ToString("0.####", tr) : "")" @(h.KurElle ? "" : "readonly") aria-label="Kur" />
+                </div>
+                <div class="kg-dip-alt" id="kurKaynak">@(h.KurElle ? "Elle girilen kur" : h.Kur > 0 ? $"TCMB döviz satış · {h.KurTarihi:dd.MM.yyyy}" : "TCMB kuru alınamadı — elle girin")</div>
+            </div>
+            <div class="kg-dip-tl">
+                <div class="kg-dip-ad">Dip toplam · TL</div>
+                <div class="kg-dip-deger" id="topTl">@(h.Kur > 0 ? h.ToplamTl.ToString("N2", tr) + " ₺" : "—")</div>
+                <div class="kg-dip-alt"><span id="kalemOzet">@h.KalemSayisi kalem · @Model.ToplamAdet.ToString("N0", tr) adet</span></div>
+            </div>
+        </div>
+
+        @if (h.EslesmeyenSayisi > 0)
+        {
+            <div class="kg-bildirim hata" id="eslesmeyenUyari">
+                <i class="fas fa-triangle-exclamation"></i>
+                <span><b id="eslesmeyenSayi">@h.EslesmeyenSayisi kalem</b> proforma fiyat listesinde yok. Birim fiyatını yazın; boş kalanlar dip toplama girmez.
+                    <a href="#" data-filtre-sec="yok" style="margin-left:6px; font-weight:600">Yalnızca bunları göster</a></span>
+            </div>
+        }
+        @if (Model.AdlaEslesenSayisi > 0)
+        {
+            <div class="kg-bildirim bilgi"><i class="fas fa-circle-info"></i><span><b>@Model.AdlaEslesenSayisi kalem</b> ref numarasıyla değil ürün adıyla eşleşti; fiyatlarını kontrol edin. <a href="#" data-filtre-sec="ad" style="font-weight:600">Göster</a></span></div>
+        }
+
+        <div class="kt-card kt-card-flush" style="margin-bottom:0">
+            <div class="kg-arac">
+                <div class="kg-ara"><i class="fas fa-search"></i><input type="search" class="kt-input" id="ara" placeholder="Ref veya ürün…" autocomplete="off" /></div>
+                <select class="kt-input" id="filtre" aria-label="Göster">
+                    <option value="">Hepsi (@h.KalemSayisi)</option>
+                    <option value="yok">Fiyatı olmayanlar</option>
+                    <option value="elle">Elle değiştirilenler</option>
+                    <option value="ad">Adla eşleşenler</option>
+                    <option value="ref">Ref ile eşleşenler</option>
+                </select>
+                <span class="kg-kucuk kg-soluk" id="sayac"></span>
+            </div>
+
+            <div class="kt-table-wrap">
+                <table class="kt-table" id="tablo">
+                    <thead>
+                        <tr>
+                            <th style="width:36px">#</th>
+                            <th>Ref numarası</th>
+                            <th>Ürün adı</th>
+                            <th class="text-right">Adet</th>
+                            <th class="text-right kg-gizle-mobil">Proforma fiyatı</th>
+                            <th class="text-right">Birim fiyat (USD)</th>
+                            <th class="text-right">Tutar (USD)</th>
+                            <th class="text-right kg-gizle-mobil">Tutar (TL)</th>
+                            <th class="kg-gizle-mobil">Durum</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var x in h.Kalemler)
+                        {
+                            <tr data-id="@x.KotaGiderHesapKalemID"
+                                data-adet="@x.Adet.ToString(inv)"
+                                data-proforma="@(x.ProformaFiyatUsd?.ToString(inv) ?? "")"
+                                data-eslesme="@x.Eslesme"
+                                data-ara="@($"{x.RefNo} {x.RefAnahtar} {x.UrunAdi}".ToLower(tr))">
+                                <td class="kg-soluk kg-kucuk">@x.Sira</td>
+                                <td><span class="kg-ref">@(x.RefNo ?? "—")</span></td>
+                                <td>@(x.UrunAdi ?? "—")</td>
+                                <td class="text-right kg-sayi">@x.Adet.ToString("#,##0.##", tr)</td>
+                                <td class="text-right kg-sayi kg-soluk kg-gizle-mobil">@Fiyat(x.ProformaFiyatUsd)</td>
+                                <td class="text-right" style="white-space:nowrap">
+                                    @if (x.ProformaFiyatUsd.HasValue)
+                                    {
+                                        <button type="button" class="kg-geri" title="Proforma fiyatına dön" data-geri hidden><i class="fas fa-rotate-left"></i></button>
+                                    }
+                                    <input class="kt-input kg-fiyat" inputmode="decimal" autocomplete="off"
+                                           value="@(x.BirimFiyatUsd?.ToString("0.####", tr) ?? "")" placeholder="fiyat yok"
+                                           aria-label="@(x.RefNo) birim fiyat" />
+                                </td>
+                                <td class="text-right kg-sayi kt-money-strong" data-tutar>$@x.TutarUsd.ToString("N2", tr)</td>
+                                <td class="text-right kg-sayi kg-gizle-mobil" data-tutar-tl>—</td>
+                                <td class="kg-gizle-mobil" data-durum></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="kt-empty" id="bosSonuc" hidden><p>Bu süzgeçle kalem yok.</p></div>
+            </div>
+
+            <div class="kg-alt">
+                <input class="kt-input" name="aciklama" value="@h.Aciklama" placeholder="Not (isteğe bağlı)" maxlength="500" style="max-width:320px" />
+                <label class="kg-onay" title="Elle yazdığınız fiyatlar kotanın proforma listesine kaydedilir; sonraki aylarda otomatik gelir.">
+                    <input type="checkbox" name="proformayaIsle" value="true" id="proformayaIsle" />
+                    <span>Elle girilen fiyatları proforma listesine de kaydet</span>
+                </label>
+                <div class="kg-sag">
+                    <span class="kg-kucuk" id="kayitDurum" style="color:var(--kt-warn-700); align-self:center" hidden><i class="fas fa-circle" style="font-size:7px"></i> Kaydedilmemiş değişiklik</span>
+                    <button type="submit" class="kt-btn kt-btn-primary" id="kaydetBtn"><i class="fas fa-save"></i> Kaydet</button>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:16px; flex-wrap:wrap; gap:8px">
+        <span class="kg-kucuk kg-soluk">Hazırlayan: @h.OlusturanAd · @h.OlusturmaTarihi.ToString("dd.MM.yyyy HH:mm")@(h.GuncellemeTarihi.HasValue ? " · son kayıt " + h.GuncellemeTarihi.Value.ToString("dd.MM.yyyy HH:mm") : "")</span>
+        <form method="post" action="@Url.Action("HesapSil")" onsubmit="return confirm('Bu hesap silinsin mi? Proforma fiyat listesi etkilenmez.')">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@h.KotaGiderHesapID" />
+            <button type="submit" class="kt-btn kt-btn-ghost kt-btn-sm" style="color:var(--kt-neg)"><i class="fas fa-trash"></i> Hesabı sil</button>
+        </form>
+    </div>
+</div>
+
+<script src="~/js/kota-gider.js" asp-append-version="true"></script>
+<script>
+(function () {
+    const form = document.getElementById('hesapForm');
+    const satirlar = Array.from(document.querySelectorAll('#tablo tbody tr'));
+    const kurDeger = document.getElementById('kurDeger'), kurElle = document.getElementById('kurElle'), kurTarihi = document.getElementById('kurTarihi');
+    const kurGoster = document.getElementById('kurGoster'), kurKaynak = document.getElementById('kurKaynak');
+    const kurUrl = '@Url.Action("Kur")';
+    let degisti = false;
+
+    function kur() { return kgSayi(kurDeger.value) || 0; }
+    function fiyat(tr) { return kgSayi(tr.querySelector('.kg-fiyat').value); }
+
+    function durum(tr) {
+        const f = fiyat(tr), p = tr.dataset.proforma === '' ? null : parseFloat(tr.dataset.proforma);
+        if (f == null) return 'yok';
+        if (p == null || Math.abs(f - p) > 0.00001) return 'elle';
+        return tr.dataset.eslesme === 'Ad' ? 'ad' : 'ref';
+    }
+    const ROZET = {
+        yok: '<span class="kt-badge kt-badge-danger">Fiyat yok</span>',
+        elle: '<span class="kt-badge kt-badge-warning">Elle fiyat</span>',
+        ad: '<span class="kt-badge kt-badge-info">Adla eşleşti</span>',
+        ref: '<span class="kt-badge kt-badge-success">Eşleşti</span>'
+    };
+
+    function hesapla() {
+        const k = kur();
+        let usd = 0, yok = 0;
+        satirlar.forEach(tr => {
+            const f = fiyat(tr), adet = parseFloat(tr.dataset.adet) || 0;
+            const t = f == null ? 0 : Math.round(adet * f * 100) / 100;
+            usd += t;
+            const d = durum(tr);
+            tr.dataset.d = d;
+            if (d === 'yok') yok++;
+            tr.querySelector('[data-tutar]').textContent = f == null ? '—' : '$' + kgPara(t);
+            tr.querySelector('[data-tutar-tl]').textContent = f == null || !k ? '—' : kgPara(t * k) + ' ₺';
+            tr.querySelector('[data-durum]').innerHTML = ROZET[d];
+            tr.classList.toggle('kg-satir-yok', d === 'yok');
+            tr.classList.toggle('kg-satir-elle', d === 'elle');
+            tr.classList.toggle('kg-satir-ad', d === 'ad');
+            const inp = tr.querySelector('.kg-fiyat');
+            inp.classList.toggle('degisti', d === 'elle');
+            inp.classList.toggle('bos', d === 'yok');
+            const geri = tr.querySelector('[data-geri]'); if (geri) geri.hidden = d !== 'elle';
+        });
+        usd = Math.round(usd * 100) / 100;
+        document.getElementById('topUsd').textContent = '$' + kgPara(usd);
+        document.getElementById('topTl').textContent = k ? kgPara(Math.round(usd * k * 100) / 100) + ' ₺' : '—';
+        kurGoster.textContent = k ? kgPara(k, 4) : '—';
+        const of = document.getElementById('oncekiFark');
+        if (of) {
+            const fark = Math.round((usd - parseFloat(of.dataset.onceki)) * 100) / 100;
+            of.textContent = (fark > 0 ? '+' : fark < 0 ? '−' : '') + '$' + kgPara(Math.abs(fark));
+            of.style.color = fark > 0 ? '#fca5a5' : '#6ee7b7';
+        }
+        const es = document.getElementById('eslesmeyenSayi'); if (es) es.textContent = yok + ' kalem';
+        const uy = document.getElementById('eslesmeyenUyari'); if (uy) uy.hidden = yok === 0;
+        suz();
+    }
+
+    // Süzgeç
+    const ara = document.getElementById('ara'), filtre = document.getElementById('filtre');
+    const sayac = document.getElementById('sayac'), bos = document.getElementById('bosSonuc');
+    function suz() {
+        const s = ara.value.trim().toLocaleLowerCase('tr-TR'), f = filtre.value;
+        let n = 0;
+        satirlar.forEach(tr => {
+            const ok = (!s || tr.dataset.ara.includes(s)) && (!f || tr.dataset.d === f);
+            tr.hidden = !ok; if (ok) n++;
+        });
+        sayac.textContent = n === satirlar.length ? '' : n + ' / ' + satirlar.length + ' kalem';
+        bos.hidden = n > 0;
+    }
+    let t; ara.addEventListener('input', () => { clearTimeout(t); t = setTimeout(suz, 120); });
+    filtre.addEventListener('change', suz);
+    document.querySelectorAll('[data-filtre-sec]').forEach(a => a.addEventListener('click', e => {
+        e.preventDefault(); filtre.value = a.dataset.filtreSec; suz(); document.getElementById('tablo').scrollIntoView({ behavior: 'smooth' });
+    }));
+
+    function kirli() { degisti = true; document.getElementById('kayitDurum').hidden = false; }
+
+    // Fiyat girişleri
+    const tbody = document.querySelector('#tablo tbody');
+    tbody.addEventListener('input', e => { if (e.target.classList.contains('kg-fiyat')) { kirli(); hesapla(); } });
+    tbody.addEventListener('click', e => {
+        const g = e.target.closest('[data-geri]'); if (!g) return;
+        const tr = g.closest('tr'); const p = parseFloat(tr.dataset.proforma);
+        tr.querySelector('.kg-fiyat').value = p.toLocaleString('tr-TR', { maximumFractionDigits: 4, useGrouping: false });
+        kirli(); hesapla();
+    });
+    tbody.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' || !e.target.classList.contains('kg-fiyat')) return;
+        e.preventDefault();
+        const kutular = Array.from(tbody.querySelectorAll('tr:not([hidden]) .kg-fiyat'));
+        const s = kutular[kutular.indexOf(e.target) + (e.shiftKey ? -1 : 1)];
+        if (s) { s.focus(); s.select(); }
+    });
+
+    // Kur
+    kurElle.addEventListener('change', () => {
+        kurDeger.readOnly = !kurElle.checked;
+        if (kurElle.checked) { kurDeger.focus(); kurDeger.select(); kurKaynak.textContent = 'Elle girilen kur'; }
+        else kurCek();
+        kirli();
+    });
+    kurDeger.addEventListener('input', () => { kirli(); hesapla(); });
+    kurTarihi.addEventListener('change', () => { kirli(); if (!kurElle.checked) kurCek(); });
+    function kurCek() {
+        if (!kurTarihi.value) return;
+        kurKaynak.textContent = 'TCMB kuru alınıyor…';
+        fetch(kurUrl + '?tarih=' + kurTarihi.value, { credentials: 'same-origin' })
+            .then(r => r.ok ? r.json() : null)
+            .then(j => {
+                if (j && j.kur) {
+                    kurDeger.value = Number(j.kur).toLocaleString('tr-TR', { maximumFractionDigits: 4, useGrouping: false });
+                    kurKaynak.textContent = 'TCMB döviz satış · ' + j.tarih;
+                } else kurKaynak.textContent = 'Bu tarih için TCMB kuru alınamadı — elle girin';
+                hesapla();
+            })
+            .catch(() => { kurKaynak.textContent = 'Kur alınamadı — elle girin'; });
+    }
+
+    // Gönder
+    form.addEventListener('submit', e => {
+        if (form.dataset.g) { e.preventDefault(); return; }
+        document.getElementById('fiyatlarJson').value = JSON.stringify(
+            satirlar.map(tr => ({ id: parseInt(tr.dataset.id, 10), f: tr.querySelector('.kg-fiyat').value.trim() || null })));
+        form.dataset.g = '1'; degisti = false;
+        const b = document.getElementById('kaydetBtn'); b.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Kaydediliyor…';
+        setTimeout(() => b.disabled = true, 0);
+    });
+    let indiriliyor = false;
+    window.addEventListener('beforeunload', e => { if (degisti && !indiriliyor) { e.preventDefault(); e.returnValue = ''; } });
+    document.querySelectorAll('[data-kayit-uyar]').forEach(a => a.addEventListener('click', e => {
+        if (!degisti) return;
+        if (!confirm('Kaydedilmemiş değişiklikler var. Excel son KAYDEDİLEN hali içerir. Yine de indirilsin mi?')) { e.preventDefault(); return; }
+        indiriliyor = true; setTimeout(() => indiriliyor = false, 1500);   // indirme sayfadan çıkmaz
+    }));
+
+    hesapla();
+})();
+</script>

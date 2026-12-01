@@ -1,0 +1,5 @@
+@* TempData bildirimleri — Gider Hesaplama / Raporlama *@
+@if (TempData["SuccessMessage"] is string ok) { <div class="kg-bildirim ok"><i class="fas fa-check-circle"></i><span>@ok</span></div> }
+@if (TempData["Info"] is string bilgi) { <div class="kg-bildirim bilgi"><i class="fas fa-circle-info"></i><span>@bilgi</span></div> }
+@if (TempData["Warning"] is string uyari) { <div class="kg-bildirim uyari"><i class="fas fa-triangle-exclamation"></i><span>@uyari</span></div> }
+@if (TempData["Error"] is string hata) { <div class="kg-bildirim hata"><i class="fas fa-circle-exclamation"></i><span>@hata</span></div> }

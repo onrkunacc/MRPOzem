@@ -231,6 +231,16 @@ namespace CRMOzem.Core.Yetki
                                       new SayfaBaglantisi("Kota Oluştur", "Finans", "Kota", "Create") },
                 VarsayilanRoller = R("KotaTakip") },
             new() {
+                Anahtar = "kota.gider", Modul = "kota", Baslik = "Gider Hesaplama", Ikon = "fe-layers",
+                Kapsam = new[] { new SayfaKapsami("Finans", "KotaGider") },
+                Baglantilar = new[] { new SayfaBaglantisi("Gider Hesaplama", "Finans", "KotaGider", "Index") },
+                VarsayilanRoller = R("KotaTakip") },
+            new() {
+                Anahtar = "kota.rapor", Modul = "kota", Baslik = "Kota Raporlama", Ikon = "fe-trending-up",
+                Kapsam = new[] { new SayfaKapsami("Finans", "KotaRapor") },
+                Baglantilar = new[] { new SayfaBaglantisi("Raporlama", "Finans", "KotaRapor", "Index") },
+                VarsayilanRoller = R("KotaTakip") },
+            new() {
                 Anahtar = "kota.tedarikci", Modul = "kota", Baslik = "Tedarikçiler", Ikon = "fe-package",
                 Kapsam = new[] { new SayfaKapsami("Finans", "Tedarikci") },
                 Baglantilar = new[] { new SayfaBaglantisi("Tedarikçiler", "Finans", "Tedarikci", "Index") },

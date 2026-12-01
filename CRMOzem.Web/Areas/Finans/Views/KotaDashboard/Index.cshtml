@@ -161,15 +161,7 @@
             </div>
             <div class="kt-kpi-value">$@Model.ToplamGelirUsd.ToString("N0")</div>
             <div class="kt-kpi-foot">
-                @if (Model.BuAyGelirDegisim.HasValue)
-                {
-                    var poz = Model.BuAyGelirDegisim.Value >= 0;
-                    <span class="kt-delta-pill @(poz ? "pos" : "neg")">
-                        <i class="fas fa-@(poz ? "arrow-up" : "arrow-down")"></i>
-                        %@Math.Abs(Model.BuAyGelirDegisim.Value).ToString("N1") (bu ay)
-                    </span>
-                }
-                else { <span>fatura edilen</span> }
+                <span>fatura edilen</span>
             </div>
         </div>
 
@@ -293,11 +285,25 @@
                                 <td class="text-center">
                                     @switch (k.Durum)
                                     {
-                                        case KotaDurum.Aktif:          <span class="kt-badge kt-badge-success">Aktif</span> break;
-                                        case KotaDurum.YeniBaslayacak: <span class="kt-badge kt-badge-info">Yeni</span> break;
-                                        case KotaDurum.Onayda:         <span class="kt-badge kt-badge-warning">Onayda</span> break;
-                                        case KotaDurum.Bekleyen:       <span class="kt-badge kt-badge-secondary">Bekleyen</span> break;
-                                        case KotaDurum.Kapandi:        <span class="kt-badge kt-badge-danger">Kapandı</span> break;
+                                        case KotaDurum.Aktif:
+                                            <span class="kt-badge kt-badge-success">Aktif</span>
+                                            break;
+                                        case KotaDurum.YeniBaslayacak:
+
+                                            <span class="kt-badge kt-badge-info">Yeni</span>
+                                            break;
+                                        case KotaDurum.Onayda:
+
+                                            <span class="kt-badge kt-badge-warning">Onayda</span>
+                                            break;
+                                        case KotaDurum.Bekleyen:
+
+                                            <span class="kt-badge kt-badge-secondary">Bekleyen</span>
+                                            break;
+                                        case KotaDurum.Kapandi:
+
+                                            <span class="kt-badge kt-badge-danger">Kapandı</span>
+                                            break;
                                     }
                                 </td>
                                 <td class="text-center">
@@ -395,198 +401,200 @@
 @* ═════════ SCRIPTS ═════════ *@
 <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
 <script>
-(function () {
-    'use strict';
+    (function () {
+        'use strict';
 
-    // ── FILTER TOGGLE ──
-    const btnFilter = document.getElementById('btnToggleFilter');
-    const pnl = document.getElementById('filterPanel');
-    if (btnFilter && pnl) {
-        btnFilter.addEventListener('click', () => {
-            pnl.style.display = (pnl.style.display === 'none' || !pnl.style.display) ? 'block' : 'none';
-        });
-    }
-
-    // ── QUICK PERIODS ──
-    document.querySelectorAll('.kt-chip[data-period]').forEach(c => {
-        c.addEventListener('click', () => {
-            const p = c.getAttribute('data-period');
-            const today = new Date();
-            let s = null, e = null;
-            switch (p) {
-                case 'thisMonth': s = new Date(today.getFullYear(), today.getMonth(), 1); e = today; break;
-                case 'last3':     s = new Date(today.getFullYear(), today.getMonth() - 2, 1); e = today; break;
-                case 'last6':     s = new Date(today.getFullYear(), today.getMonth() - 5, 1); e = today; break;
-                case 'last12':    s = new Date(today.getFullYear(), today.getMonth() - 11, 1); e = today; break;
-                case 'thisYear':  s = new Date(today.getFullYear(), 0, 1); e = today; break;
-                case 'lastYear':  s = new Date(today.getFullYear() - 1, 0, 1); e = new Date(today.getFullYear() - 1, 11, 31); break;
-                case 'all':       document.getElementById('startDate').value = ''; document.getElementById('endDate').value = ''; document.getElementById('filterForm').submit(); return;
-            }
-            const pad = n => n < 10 ? '0' + n : '' + n;
-            const fmt = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-            document.getElementById('startDate').value = fmt(s);
-            document.getElementById('endDate').value = fmt(e);
-            document.getElementById('filterForm').submit();
-        });
-    });
-
-    // ── TABLE SEARCH ──
-    const search = document.getElementById('tableSearch');
-    if (search) {
-        search.addEventListener('input', () => {
-            const q = search.value.trim().toLowerCase();
-            document.querySelectorAll('#kotaTable tbody tr').forEach(tr => {
-                tr.style.display = tr.dataset.search.includes(q) ? '' : 'none';
+        // ── FILTER TOGGLE ──
+        const btnFilter = document.getElementById('btnToggleFilter');
+        const pnl = document.getElementById('filterPanel');
+        if (btnFilter && pnl) {
+            btnFilter.addEventListener('click', () => {
+                pnl.style.display = (pnl.style.display === 'none' || !pnl.style.display) ? 'block' : 'none';
             });
-        });
-    }
+        }
 
-    // ── TABLE SORT ──
-    const sort = document.getElementById('sortBy');
-    if (sort) {
-        sort.addEventListener('change', () => {
-            const key = sort.value;
-            const tbody = document.querySelector('#kotaTable tbody');
-            const rows = Array.from(tbody.querySelectorAll('tr'));
-            rows.sort((a, b) => {
-                switch (key) {
-                    case 'brutFark':    return parseFloat(b.dataset.brutfark) - parseFloat(a.dataset.brutfark);
-                    case 'brutFarkAsc': return parseFloat(a.dataset.brutfark) - parseFloat(b.dataset.brutfark);
-                    case 'proforma':    return parseFloat(b.dataset.proforma) - parseFloat(a.dataset.proforma);
-                    case 'kullanim':    return parseFloat(b.dataset.kullanim) - parseFloat(a.dataset.kullanim);
-                    case 'isAdi':       return a.dataset.isadi.localeCompare(b.dataset.isadi, 'tr');
+        // ── QUICK PERIODS ──
+        document.querySelectorAll('.kt-chip[data-period]').forEach(c => {
+            c.addEventListener('click', () => {
+                const p = c.getAttribute('data-period');
+                const today = new Date();
+                let s = null, e = null;
+                switch (p) {
+                    case 'thisMonth': s = new Date(today.getFullYear(), today.getMonth(), 1); e = today; break;
+                    case 'last3': s = new Date(today.getFullYear(), today.getMonth() - 2, 1); e = today; break;
+                    case 'last6': s = new Date(today.getFullYear(), today.getMonth() - 5, 1); e = today; break;
+                    case 'last12': s = new Date(today.getFullYear(), today.getMonth() - 11, 1); e = today; break;
+                    case 'thisYear': s = new Date(today.getFullYear(), 0, 1); e = today; break;
+                    case 'lastYear': s = new Date(today.getFullYear() - 1, 0, 1); e = new Date(today.getFullYear() - 1, 11, 31); break;
+                    case 'all': document.getElementById('startDate').value = ''; document.getElementById('endDate').value = ''; document.getElementById('filterForm').submit(); return;
                 }
-                return 0;
+                const pad = n => n < 10 ? '0' + n : '' + n;
+                const fmt = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+                document.getElementById('startDate').value = fmt(s);
+                document.getElementById('endDate').value = fmt(e);
+                document.getElementById('filterForm').submit();
             });
-            rows.forEach(r => tbody.appendChild(r));
         });
-    }
 
-    // ── MODAL ──
-    window.closeKotaModal = function () {
-        document.getElementById('kotaDetayModal').classList.remove('open');
-    };
-    document.getElementById('kotaDetayModal').addEventListener('click', closeKotaModal);
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeKotaModal(); });
+        // ── TABLE SEARCH ──
+        const search = document.getElementById('tableSearch');
+        if (search) {
+            search.addEventListener('input', () => {
+                const q = search.value.trim().toLowerCase();
+                document.querySelectorAll('#kotaTable tbody tr').forEach(tr => {
+                    tr.style.display = tr.dataset.search.includes(q) ? '' : 'none';
+                });
+            });
+        }
 
-    document.querySelectorAll('.btn-detay').forEach(btn => {
-        btn.addEventListener('click', async () => {
-            const id = btn.dataset.kotaId;
-            document.getElementById('modalKotaKodu').textContent = btn.dataset.kotaKodu || '—';
-            document.getElementById('modalKotaAdi').textContent = btn.dataset.kotaAdi || '';
-            document.getElementById('modalHareketLink').href = '@Url.Action("Detay", "KotaHareket", new { area = "Finans" })?kotaId=' + id;
-            document.getElementById('modalBody').innerHTML = '<div class="kt-empty"><i class="fas fa-spinner fa-spin"></i><p>Yükleniyor...</p></div>';
-            document.getElementById('kotaDetayModal').classList.add('open');
-            try {
-                const res = await fetch('@Url.Action("KotaDetayPartial", "KotaDashboard", new { area = "Finans" })?id=' + id);
-                document.getElementById('modalBody').innerHTML = await res.text();
+        // ── TABLE SORT ──
+        const sort = document.getElementById('sortBy');
+        if (sort) {
+            sort.addEventListener('change', () => {
+                const key = sort.value;
+                const tbody = document.querySelector('#kotaTable tbody');
+                const rows = Array.from(tbody.querySelectorAll('tr'));
+                rows.sort((a, b) => {
+                    switch (key) {
+                        case 'brutFark': return parseFloat(b.dataset.brutfark) - parseFloat(a.dataset.brutfark);
+                        case 'brutFarkAsc': return parseFloat(a.dataset.brutfark) - parseFloat(b.dataset.brutfark);
+                        case 'proforma': return parseFloat(b.dataset.proforma) - parseFloat(a.dataset.proforma);
+                        case 'kullanim': return parseFloat(b.dataset.kullanim) - parseFloat(a.dataset.kullanim);
+                        case 'isAdi': return a.dataset.isadi.localeCompare(b.dataset.isadi, 'tr');
+                    }
+                    return 0;
+                });
+                rows.forEach(r => tbody.appendChild(r));
+            });
+        }
 
-                // innerHTML ile eklenen <script> çalışmaz — bu yüzden partial
-                // veriyi data-trend niteliğinde taşıyor, grafiği burada çiziyoruz.
-                modalTrendCiz();
-            } catch (err) {
-                document.getElementById('modalBody').innerHTML = '<div class="kt-empty"><i class="fas fa-exclamation-circle"></i><p>Yüklenemedi</p></div>';
+        // ── MODAL ──
+        window.closeKotaModal = function () {
+            document.getElementById('kotaDetayModal').classList.remove('open');
+        };
+        document.getElementById('kotaDetayModal').addEventListener('click', closeKotaModal);
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeKotaModal(); });
+
+        document.querySelectorAll('.btn-detay').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const id = btn.dataset.kotaId;
+                document.getElementById('modalKotaKodu').textContent = btn.dataset.kotaKodu || '—';
+                document.getElementById('modalKotaAdi').textContent = btn.dataset.kotaAdi || '';
+                document.getElementById('modalHareketLink').href = '@Url.Action("Detay", "KotaHareket", new { area = "Finans" })?kotaId=' + id;
+                document.getElementById('modalBody').innerHTML = '<div class="kt-empty"><i class="fas fa-spinner fa-spin"></i><p>Yükleniyor...</p></div>';
+                document.getElementById('kotaDetayModal').classList.add('open');
+                try {
+                    const res = await fetch('@Url.Action("KotaDetayPartial", "KotaDashboard", new { area = "Finans" })?id=' + id);
+                    document.getElementById('modalBody').innerHTML = await res.text();
+
+                    // innerHTML ile eklenen <script> çalışmaz — bu yüzden partial
+                    // veriyi data-trend niteliğinde taşıyor, grafiği burada çiziyoruz.
+                    modalTrendCiz();
+                } catch (err) {
+                    document.getElementById('modalBody').innerHTML = '<div class="kt-empty"><i class="fas fa-exclamation-circle"></i><p>Yüklenemedi</p></div>';
+                }
+            });
+        });
+
+        // ── Modal içindeki "Aylık Hareket" grafiği ──
+        let modalTrendGrafik = null;
+
+        function modalTrendCiz() {
+            const hedef = document.getElementById('modalChartTrend');
+            if (!hedef) return;
+
+            // Önceki modalden kalan grafik örneğini temizle
+            if (modalTrendGrafik) {
+                try { modalTrendGrafik.destroy(); } catch (e) { }
+                modalTrendGrafik = null;
             }
-        });
-    });
 
-    // ── Modal içindeki "Aylık Hareket" grafiği ──
-    let modalTrendGrafik = null;
+            let veri = null;
+            try { veri = JSON.parse(hedef.dataset.trend || 'null'); } catch (e) { }
 
-    function modalTrendCiz() {
-        const hedef = document.getElementById('modalChartTrend');
-        if (!hedef) return;
+            const bos = !veri || !veri.etiketler || veri.etiketler.length === 0;
+            if (bos) {
+                hedef.innerHTML = '<div class="kt-empty"><i class="fas fa-chart-column"></i>' +
+                    '<p>Bu kotada tarihli hareket yok</p></div>';
+                return;
+            }
 
-        // Önceki modalden kalan grafik örneğini temizle
-        if (modalTrendGrafik) {
-            try { modalTrendGrafik.destroy(); } catch (e) { }
-            modalTrendGrafik = null;
+            if (typeof ApexCharts === 'undefined') {
+                hedef.innerHTML = '<div class="kt-empty"><i class="fas fa-chart-column"></i>' +
+                    '<p>Grafik kütüphanesi yüklenemedi</p></div>';
+                return;
+            }
+
+            modalTrendGrafik = new ApexCharts(hedef, {
+                chart: { type: 'bar', height: 260, fontFamily: 'inherit', toolbar: { show: false }, foreColor: '#64748b' },
+                series: [
+                    { name: 'Gider', data: veri.gider },
+                    { name: 'Gelir', data: veri.gelir }
+                ],
+                colors: ['#dc2626', '#059669'],
+                plotOptions: { bar: { columnWidth: '58%', borderRadius: 4 } },
+                xaxis: { categories: veri.etiketler },
+                yaxis: { labels: { formatter: v => (v / 1000).toFixed(0) + 'K' } },
+                legend: { position: 'top', horizontalAlign: 'right', fontSize: '12px' },
+                grid: commonGrid,
+                tooltip: commonTooltip,
+                dataLabels: { enabled: false }
+            });
+            modalTrendGrafik.render();
         }
 
-        let veri = null;
-        try { veri = JSON.parse(hedef.dataset.trend || 'null'); } catch (e) { }
+        // ── CHARTS ──
+        const commonGrid = { borderColor: '#e2e8f0', strokeDashArray: 4 };
+        const commonTooltip = { theme: 'light', y: { formatter: v => '$' + Number(v).toLocaleString('tr-TR') } };
 
-        const bos = !veri || !veri.etiketler || veri.etiketler.length === 0;
-        if (bos) {
-            hedef.innerHTML = '<div class="kt-empty"><i class="fas fa-chart-column"></i>' +
-                              '<p>Bu kotada tarihli hareket yok</p></div>';
-            return;
+        @if (Model.AylikTrend != null && Model.AylikTrend.Any())
+            {
+                <text>
+                    new ApexCharts(document.querySelector("#chartAylikTrend"), {
+                        chart: { type: 'area', height: 300, fontFamily: 'inherit', toolbar: { show: false }, foreColor: '#64748b' },
+                        series: [
+                            { name: 'Gider', data: @Html.Raw(Newtonsoft.Json.JsonConvert.SerializeObject(Model.AylikTrend.Select(x => x.GiderUsd))) },
+                            { name: 'Gelir', data: @Html.Raw(Newtonsoft.Json.JsonConvert.SerializeObject(Model.AylikTrend.Select(x => x.GelirUsd))) }
+                        ],
+                        colors: ['#dc2626', '#059669'],
+                        stroke: { curve: 'smooth', width: 2.5 },
+                        fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.25, opacityTo: 0.02 } },
+                        xaxis: { categories: @Html.Raw(Newtonsoft.Json.JsonConvert.SerializeObject(Model.AylikTrend.Select(x => x.AyLabel))) },
+                        yaxis: { labels: { formatter: v => (v / 1000).toFixed(0) + 'K' } },
+                        legend: { position: 'top', horizontalAlign: 'right', fontSize: '12px' },
+                        grid: commonGrid, tooltip: commonTooltip, dataLabels: { enabled: false }
+                    }).render();
+            </text>
+        }
+            else
+            {
+                <text>document.querySelector("#chartAylikTrend").innerHTML = '<div class="kt-empty"><i class="fas fa-chart-area"></i><p>Veri yok</p></div>'; </text>
         }
 
-        if (typeof ApexCharts === 'undefined') {
-            hedef.innerHTML = '<div class="kt-empty"><i class="fas fa-chart-column"></i>' +
-                              '<p>Grafik kütüphanesi yüklenemedi</p></div>';
-            return;
+            @{
+                var total = Model.AbbottGiderUsd + Model.ThirdPartyGiderUsd + Model.DigerGiderUsd;
+            }
+            @if (total > 0)
+            {
+                <text>
+                    new ApexCharts(document.querySelector("#chartGiderDagilim"), {
+                        chart: { type: 'donut', height: 300, fontFamily: 'inherit', foreColor: '#64748b' },
+                        series: [@Model.AbbottGiderUsd.ToString(System.Globalization.CultureInfo.InvariantCulture), @Model.ThirdPartyGiderUsd.ToString(System.Globalization.CultureInfo.InvariantCulture), @Model.DigerGiderUsd.ToString(System.Globalization.CultureInfo.InvariantCulture)],
+                        labels: ['Abbott Fatura', '3rd Party', 'Diğer'],
+                        colors: ['#4f46e5', '#d97706', '#64748b'],
+                        legend: { position: 'bottom', fontSize: '12px' },
+                        plotOptions: { pie: { donut: { size: '72%', labels: { show: true, total: { show: true, label: 'Toplam', formatter: w => '$' + w.globals.seriesTotals.reduce((a, b) => a + b, 0).toLocaleString('tr-TR') } } } } },
+                        tooltip: commonTooltip, dataLabels: { formatter: v => v.toFixed(1) + '%' }
+                    }).render();
+            </text>
         }
-
-        modalTrendGrafik = new ApexCharts(hedef, {
-            chart: { type: 'bar', height: 260, fontFamily: 'inherit', toolbar: { show: false }, foreColor: '#64748b' },
-            series: [
-                { name: 'Gider', data: veri.gider },
-                { name: 'Gelir', data: veri.gelir }
-            ],
-            colors: ['#dc2626', '#059669'],
-            plotOptions: { bar: { columnWidth: '58%', borderRadius: 4 } },
-            xaxis: { categories: veri.etiketler },
-            yaxis: { labels: { formatter: v => (v / 1000).toFixed(0) + 'K' } },
-            legend: { position: 'top', horizontalAlign: 'right', fontSize: '12px' },
-            grid: commonGrid,
-            tooltip: commonTooltip,
-            dataLabels: { enabled: false }
-        });
-        modalTrendGrafik.render();
-    }
-
-    // ── CHARTS ──
-    const commonGrid = { borderColor: '#e2e8f0', strokeDashArray: 4 };
-    const commonTooltip = { theme: 'light', y: { formatter: v => '$' + Number(v).toLocaleString('tr-TR') } };
-
-    @if (Model.AylikTrend != null && Model.AylikTrend.Any())
-    {
-        <text>
-        new ApexCharts(document.querySelector("#chartAylikTrend"), {
-            chart: { type: 'area', height: 300, fontFamily: 'inherit', toolbar: { show: false }, foreColor: '#64748b' },
-            series: [
-                { name: 'Gider', data: @Html.Raw(Newtonsoft.Json.JsonConvert.SerializeObject(Model.AylikTrend.Select(x => x.GiderUsd))) },
-                { name: 'Gelir', data: @Html.Raw(Newtonsoft.Json.JsonConvert.SerializeObject(Model.AylikTrend.Select(x => x.GelirUsd))) }
-            ],
-            colors: ['#dc2626', '#059669'],
-            stroke: { curve: 'smooth', width: 2.5 },
-            fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.25, opacityTo: 0.02 } },
-            xaxis: { categories: @Html.Raw(Newtonsoft.Json.JsonConvert.SerializeObject(Model.AylikTrend.Select(x => x.AyLabel))) },
-            yaxis: { labels: { formatter: v => (v / 1000).toFixed(0) + 'K' } },
-            legend: { position: 'top', horizontalAlign: 'right', fontSize: '12px' },
-            grid: commonGrid, tooltip: commonTooltip, dataLabels: { enabled: false }
-        }).render();
-        </text>
-    }
-    else
-    {
-        <text>document.querySelector("#chartAylikTrend").innerHTML = '<div class="kt-empty"><i class="fas fa-chart-area"></i><p>Veri yok</p></div>';</text>
-    }
-
-    @{ var total = Model.AbbottGiderUsd + Model.ThirdPartyGiderUsd + Model.DigerGiderUsd; }
-    @if (total > 0)
-    {
-        <text>
-        new ApexCharts(document.querySelector("#chartGiderDagilim"), {
-            chart: { type: 'donut', height: 300, fontFamily: 'inherit', foreColor: '#64748b' },
-            series: [@Model.AbbottGiderUsd.ToString(System.Globalization.CultureInfo.InvariantCulture), @Model.ThirdPartyGiderUsd.ToString(System.Globalization.CultureInfo.InvariantCulture), @Model.DigerGiderUsd.ToString(System.Globalization.CultureInfo.InvariantCulture)],
-            labels: ['Abbott Fatura', '3rd Party', 'Diğer'],
-            colors: ['#4f46e5', '#d97706', '#64748b'],
-            legend: { position: 'bottom', fontSize: '12px' },
-            plotOptions: { pie: { donut: { size: '72%', labels: { show: true, total: { show: true, label: 'Toplam', formatter: w => '$' + w.globals.seriesTotals.reduce((a, b) => a + b, 0).toLocaleString('tr-TR') } } } } },
-            tooltip: commonTooltip, dataLabels: { formatter: v => v.toFixed(1) + '%' }
-        }).render();
-        </text>
-    }
-    else
-    {
-        <text>document.querySelector("#chartGiderDagilim").innerHTML = '<div class="kt-empty"><i class="fas fa-chart-pie"></i><p>Veri yok</p></div>';</text>
-    }
-})();
+            else
+            {
+                <text>document.querySelector("#chartGiderDagilim").innerHTML = '<div class="kt-empty"><i class="fas fa-chart-pie"></i><p>Veri yok</p></div>'; </text>
+        }
+    })();
 </script>
 
 <style>
-@@media (max-width: 992px) { .kt-two-col { grid-template-columns: 1fr !important; } }
+    @@media (max-width: 992px) { .kt-two-col { grid-template-columns: 1fr !important; } }
 </style>

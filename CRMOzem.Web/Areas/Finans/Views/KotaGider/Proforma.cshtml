@@ -1,0 +1,214 @@
+@model KotaProformaVm
+@using System.Globalization
+@{
+    ViewData["Title"] = "Proforma Fiyat Listesi";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+    var k = Model.Kota;
+    string Fiyat(decimal? d) => d.HasValue ? "$" + d.Value.ToString("#,##0.00##", tr) : "—";
+}
+
+@await Html.PartialAsync("_KotaDesignSystem")
+@await Html.PartialAsync("_KotaEkStil")
+
+<div class="kt-page">
+    <div class="kt-header">
+        <div class="kt-header-inner">
+            <div class="kt-header-title">
+                <div class="kt-header-icon"><i class="fas fa-tags"></i></div>
+                <div>
+                    <h1>Proforma Fiyat Listesi</h1>
+                    <p><span class="text-strong">@k.Gorunen</span> · @Model.Kalemler.Count ürün · birim fiyatlar USD</p>
+                </div>
+            </div>
+            <div class="kt-header-actions">
+                <a class="kt-btn kt-btn-ghost" href="@Url.Action("Index", new { kotaId = k.KotaID })"><i class="fas fa-arrow-left"></i> Gider hesaplama</a>
+                @if (Model.Kalemler.Count > 0)
+                {
+                    <a class="kt-btn kt-btn-ghost" href="@Url.Action("ProformaExcel", new { kotaId = k.KotaID })"><i class="fas fa-file-excel"></i> Excel</a>
+                }
+            </div>
+        </div>
+    </div>
+
+    @await Html.PartialAsync("_KotaBildirimler")
+
+    <div class="kg-adimlar">
+        @* ═══ Yükleme ═══ *@
+        <div class="kt-card" id="yukle" style="margin:0">
+            <div class="kt-section-title compact">
+                <div class="kt-section-icon"><i class="fas fa-file-arrow-up"></i></div>
+                <h3>@(Model.Kalemler.Count == 0 ? "Proforma Excel'ini yükle" : "Yeni proforma yükle")</h3>
+            </div>
+            <form method="post" enctype="multipart/form-data" action="@Url.Action("ProformaYukle")" data-kg-dosya-form>
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="kotaId" value="@k.KotaID" />
+                <label class="kg-dosya" for="proformaDosya">
+                    <i class="fas fa-file-excel"></i>
+                    <b data-kg-dosya-yazi>Excel'i seçin ya da buraya bırakın</b>
+                    <span>Kolonlar: Ref numarası · Ürün adı · Birim fiyat (USD)</span>
+                </label>
+                <input type="file" name="dosya" id="proformaDosya" accept=".xlsx,.xlsm" hidden required />
+                <div class="kt-flex kt-gap-sm" style="margin-top:12px; justify-content:space-between; flex-wrap:wrap; align-items:center">
+                    <a class="kg-kucuk" href="@Url.Action("Sablon", new { tur = "proforma" })"><i class="fas fa-download"></i> Boş şablon</a>
+                    <button type="submit" class="kt-btn kt-btn-primary"><i class="fas fa-eye"></i> Önizle</button>
+                </div>
+            </form>
+            <div class="kg-aciklama" style="margin-top:14px">
+                <i class="fas fa-circle-info"></i>
+                <span>Kaydetmeden önce hangi ürünün yeni, hangisinin fiyatının değiştiği gösterilir. Excel saklanmaz; yalnızca satırlar kaydedilir. Her fiyat değişikliği raporlamada görünür.</span>
+            </div>
+        </div>
+
+        @* ═══ Son değişiklikler ═══ *@
+        <div class="kt-card" style="margin:0">
+            <div class="kt-section-title compact">
+                <div class="kt-section-icon"><i class="fas fa-clock-rotate-left"></i></div>
+                <h3>Son fiyat değişiklikleri</h3>
+            </div>
+            @if (Model.SonDegisimler.Count == 0)
+            {
+                <div class="kg-soluk kg-kucuk" style="padding:12px 0">Henüz değişiklik yok. İlk yüklemeden sonraki fiyat değişiklikleri burada listelenir.</div>
+            }
+            else
+            {
+                <div class="kt-table-wrap" style="max-height:300px; overflow:auto">
+                    <table class="kt-table">
+                        <tbody>
+                            @foreach (var d in Model.SonDegisimler)
+                            {
+                                decimal? yuzde = d.EskiFiyatUsd is > 0 && d.YeniFiyatUsd.HasValue ? Math.Round((d.YeniFiyatUsd.Value - d.EskiFiyatUsd.Value) / d.EskiFiyatUsd.Value * 100, 1) : null;
+                                <tr>
+                                    <td class="kg-kucuk kg-soluk" style="white-space:nowrap">@d.Tarih.ToString("dd.MM.yy")</td>
+                                    <td><span class="kg-ref">@d.RefNo</span><div class="kg-kucuk kg-soluk">@KotaFiyatDegisimTuru.Ad(d.Tur) · @d.Kaynak</div></td>
+                                    <td class="text-right kg-sayi">
+                                        @if (d.Tur == KotaFiyatDegisimTuru.Guncellendi)
+                                        {
+                                            <span><span class="kg-soluk">@Fiyat(d.EskiFiyatUsd)</span> → <b>@Fiyat(d.YeniFiyatUsd)</b></span>
+                                            @if (yuzde.HasValue) { <div class="kg-kucuk @(yuzde > 0 ? "kg-artis" : "kg-dusus")">@(yuzde > 0 ? "+" : "")@yuzde.Value.ToString("N1", tr)%</div> }
+                                        }
+                                        else if (d.Tur == KotaFiyatDegisimTuru.Eklendi) { <b>@Fiyat(d.YeniFiyatUsd)</b> }
+                                        else { <span class="kg-soluk" style="text-decoration:line-through">@Fiyat(d.EskiFiyatUsd)</span> }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    @* ═══ Liste ═══ *@
+    <div class="kt-card kt-card-flush">
+        <div class="kg-arac">
+            <div class="kg-ara"><i class="fas fa-search"></i><input type="search" class="kt-input" id="ara" placeholder="Ref numarası veya ürün adı…" autocomplete="off" /></div>
+            <span class="kg-kucuk kg-soluk" id="sayac">@Model.Kalemler.Count ürün</span>
+            <div class="kg-sag">
+                <button type="button" class="kt-btn kt-btn-primary kt-btn-sm" data-kalem-ac><i class="fas fa-plus"></i> Ürün ekle</button>
+            </div>
+        </div>
+        @if (Model.Kalemler.Count == 0)
+        {
+            <div class="kt-empty"><i class="fas fa-tags"></i><p>Liste boş. Proforma Excel'ini yükleyin ya da ürünleri tek tek ekleyin.</p></div>
+        }
+        else
+        {
+            <div class="kt-table-wrap">
+                <table class="kt-table" id="liste">
+                    <thead>
+                        <tr>
+                            <th style="width:40px">#</th>
+                            <th>Ref numarası</th>
+                            <th>Ürün adı</th>
+                            <th class="text-right">Birim fiyat (USD)</th>
+                            <th class="kg-gizle-mobil">Son değişiklik</th>
+                            <th style="width:1%"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @{ var i = 0; }
+                        @foreach (var x in Model.Kalemler)
+                        {
+                            i++;
+                            <tr data-ara="@($"{x.RefNo} {x.RefAnahtar} {x.UrunAdi}".ToLower(tr))">
+                                <td class="kg-soluk kg-kucuk">@i</td>
+                                <td><span class="kg-ref">@x.RefNo</span></td>
+                                <td>@(x.UrunAdi ?? "—")</td>
+                                <td class="text-right kg-sayi kt-money-strong">@Fiyat(x.BirimFiyatUsd)</td>
+                                <td class="kg-gizle-mobil kg-kucuk kg-soluk">@((x.GuncellemeTarihi ?? x.OlusturmaTarihi).ToString("dd.MM.yyyy"))@(string.IsNullOrEmpty(x.GuncelleyenAd) ? "" : " · " + x.GuncelleyenAd)</td>
+                                <td style="white-space:nowrap">
+                                    <button type="button" class="kt-btn kt-btn-ghost kt-btn-sm" title="Düzenle"
+                                            data-kalem-ac data-id="@x.KotaProformaKalemID" data-ref="@x.RefNo" data-ad="@x.UrunAdi"
+                                            data-fiyat="@x.BirimFiyatUsd.ToString("0.####", tr)"><i class="fas fa-pen"></i></button>
+                                    <form method="post" action="@Url.Action("ProformaKalemSil")" style="display:inline" onsubmit="return confirm('@x.RefNo listeden çıkarılsın mı?')">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="kotaId" value="@k.KotaID" />
+                                        <input type="hidden" name="kalemId" value="@x.KotaProformaKalemID" />
+                                        <button type="submit" class="kt-btn kt-btn-ghost kt-btn-sm" title="Sil"><i class="fas fa-trash" style="color:var(--kt-neg)"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="kt-empty" id="bosSonuc" hidden><p>Aramaya uyan ürün yok.</p></div>
+            </div>
+        }
+    </div>
+</div>
+
+@* Ekle / düzenle penceresi *@
+<div class="kt-modal-backdrop" id="kalemModal">
+    <div class="kt-modal" style="max-width:520px">
+        <form method="post" action="@Url.Action("ProformaKalemKaydet")">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="kotaId" value="@k.KotaID" />
+            <input type="hidden" name="kalemId" id="mId" />
+            <div class="kt-modal-head">
+                <div class="kt-modal-title" id="mBaslik">Ürün ekle</div>
+                <button type="button" class="kt-modal-close" data-kapat aria-label="Kapat"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="kt-modal-body">
+                <div class="kt-form-group" style="margin-bottom:12px">
+                    <label class="kt-label" for="mRef">Ref numarası</label>
+                    <input class="kt-input" name="refNo" id="mRef" required maxlength="60" autocomplete="off" />
+                </div>
+                <div class="kt-form-group" style="margin-bottom:12px">
+                    <label class="kt-label" for="mAd">Ürün adı</label>
+                    <input class="kt-input" name="urunAdi" id="mAd" maxlength="300" />
+                </div>
+                <div class="kt-form-group">
+                    <label class="kt-label" for="mFiyat">Birim fiyat (USD)</label>
+                    <input class="kt-input" name="birimFiyat" id="mFiyat" required inputmode="decimal" placeholder="ör. 125,50" />
+                </div>
+            </div>
+            <div class="kt-modal-foot">
+                <button type="button" class="kt-btn kt-btn-secondary" data-kapat>Vazgeç</button>
+                <button type="submit" class="kt-btn kt-btn-primary"><i class="fas fa-save"></i> Kaydet</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="~/js/kota-gider.js" asp-append-version="true"></script>
+<script>
+    (function () {
+        const m = document.getElementById('kalemModal');
+        document.querySelectorAll('[data-kalem-ac]').forEach(b => b.addEventListener('click', () => {
+            const d = b.dataset;
+            document.getElementById('mId').value = d.id || '';
+            document.getElementById('mRef').value = d.ref || '';
+            document.getElementById('mAd').value = d.ad || '';
+            document.getElementById('mFiyat').value = d.fiyat || '';
+            document.getElementById('mBaslik').textContent = d.id ? 'Ürünü düzenle' : 'Ürün ekle';
+            m.classList.add('open');
+            setTimeout(() => document.getElementById(d.id ? 'mFiyat' : 'mRef').focus(), 50);
+        }));
+        m.querySelectorAll('[data-kapat]').forEach(b => b.addEventListener('click', () => m.classList.remove('open')));
+        m.addEventListener('click', e => { if (e.target === m) m.classList.remove('open'); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') m.classList.remove('open'); });
+
+        kgAra('ara', '#liste tbody tr', 'sayac', 'bosSonuc', 'ürün');
+    })();
+</script>

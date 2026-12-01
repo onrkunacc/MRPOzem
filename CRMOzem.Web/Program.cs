@@ -135,6 +135,8 @@ builder.Services.AddScoped<ILeaveBelgeService, LeaveBelgeService>();
 builder.Services.AddHttpClient<IKurSaglayici, TcmbKurSaglayici>();
 builder.Services.AddScoped<IBirimFiyatExcelOkuyucu, BirimFiyatExcelOkuyucu>();
 builder.Services.AddScoped<IBirimFiyatService, BirimFiyatService>();
+builder.Services.AddScoped<IKotaGiderService, KotaGiderService>();
+builder.Services.AddScoped<IKotaRaporService, KotaRaporService>();
 
 // Sayfa yetkileri — Yönetim → Roller ve Yetkiler (rol başına sayfa işaretleme)
 builder.Services.AddScoped<IYetkiService, YetkiService>();

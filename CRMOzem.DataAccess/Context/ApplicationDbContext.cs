@@ -54,6 +54,10 @@ namespace CRMOzem.DataAccess.Context
         public DbSet<Tedarikci> Tedarikciler { get; set; }
         public DbSet<TcmbKur> TcmbKurlari { get; set; }
         public DbSet<KotaHospital> KotaHospitalleri { get; set; }
+        public DbSet<KotaProformaKalem> KotaProformaKalemleri { get; set; } = null!;
+        public DbSet<KotaFiyatDegisim> KotaFiyatDegisimleri { get; set; } = null!;
+        public DbSet<KotaGiderHesap> KotaGiderHesaplari { get; set; } = null!;
+        public DbSet<KotaGiderHesapKalem> KotaGiderHesapKalemleri { get; set; } = null!;
         public DbSet<FizikiSayimSnapshot> FizikiSayimSnapshotlari { get; set; } = null!;
         public DbSet<SiparisTalep> SiparisTalepler { get; set; } = null!;
         public DbSet<SiparisTalepKalem> SiparisTalepKalemleri { get; set; } = null!;
@@ -506,6 +510,39 @@ namespace CRMOzem.DataAccess.Context
                     .WithMany()
                     .HasForeignKey(x => x.HospitalID)
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // ── Kota gider hesaplama ─────────────────────────────
+            builder.Entity<KotaProformaKalem>(e =>
+            {
+                e.ToTable("KotaProformaKalemleri", "ozem");
+                e.HasKey(x => x.KotaProformaKalemID);
+                e.HasIndex(x => new { x.KotaID, x.RefAnahtar }).IsUnique();   // bir kotada bir ref bir kez
+                e.HasOne(x => x.Kota).WithMany().HasForeignKey(x => x.KotaID).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            builder.Entity<KotaFiyatDegisim>(e =>
+            {
+                e.ToTable("KotaFiyatDegisimleri", "ozem");
+                e.HasKey(x => x.KotaFiyatDegisimID);
+                e.HasIndex(x => new { x.KotaID, x.Tarih });
+                e.HasOne(x => x.Kota).WithMany().HasForeignKey(x => x.KotaID).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            builder.Entity<KotaGiderHesap>(e =>
+            {
+                e.ToTable("KotaGiderHesaplari", "ozem");
+                e.HasKey(x => x.KotaGiderHesapID);
+                e.HasIndex(x => new { x.KotaID, x.Yil, x.Ay });
+                e.HasOne(x => x.Kota).WithMany().HasForeignKey(x => x.KotaID).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            builder.Entity<KotaGiderHesapKalem>(e =>
+            {
+                e.ToTable("KotaGiderHesapKalemleri", "ozem");
+                e.HasKey(x => x.KotaGiderHesapKalemID);
+                e.HasIndex(x => x.KotaGiderHesapID);
+                e.HasOne(x => x.Hesap).WithMany(h => h.Kalemler).HasForeignKey(x => x.KotaGiderHesapID).OnDelete(DeleteBehavior.Cascade);
             });
 
             // KotaHareket'e HospitalID FK ekle (nullable, SetNull davranışı)

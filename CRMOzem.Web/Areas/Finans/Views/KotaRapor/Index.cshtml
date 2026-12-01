@@ -1,0 +1,371 @@
+@model KotaRaporVm
+@using System.Globalization
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Kota Raporlama";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+    var inv = CultureInfo.InvariantCulture;
+    var f = Model.Filtre;
+    var s = Model.Sembol;
+    string P(decimal d, int k = 0) => Model.Tl ? d.ToString("N" + k, tr) + " ₺" : "$" + d.ToString("N" + k, tr);
+    string PF(decimal d) => (d > 0 ? "+" : d < 0 ? "−" : "") + P(Math.Abs(d));
+    string Y(decimal? y) => y.HasValue ? (y > 0 ? "+" : "") + y.Value.ToString("N1", tr) + "%" : "—";
+    string FiyatUsd(decimal? d) => d.HasValue ? "$" + d.Value.ToString("#,##0.00##", tr) : "—";
+    string[] aylar = tr.DateTimeFormat.MonthNames.Take(12).Select(a => tr.TextInfo.ToTitleCase(a)).ToArray();
+    // Gider artışı kötü (kırmızı), gelir artışı iyi (yeşil)
+    string FarkSinif(decimal d) => d == 0 ? "" : (Model.Filtre.Tur == KotaHareketTuru.Gider ? (d > 0 ? "kg-artis" : "kg-dusus") : (d > 0 ? "kg-dusus" : "kg-artis"));
+
+    var ayListesi = new List<DateTime>();
+    for (var d = new DateTime(Model.SonAy.Year, Model.SonAy.Month, 1); d >= Model.IlkAy; d = d.AddMonths(-1)) ayListesi.Add(d);
+    string AyAd(DateTime d) => tr.TextInfo.ToTitleCase(d.ToString("MMMM yyyy", tr));
+
+    var sonYil = Model.Yillar.Last();
+    var oncekiYil = Model.Yillar.Count > 1 ? Model.Yillar[^2] : (int?)null;
+
+    var bugunAy = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    // Henüz gelmemiş aylar grafikte boş kalsın (sıfıra düşüyormuş gibi görünmesin)
+    var grafik = Model.Yillar.Select(y => new { name = y.ToString(), data = Enumerable.Range(1, 12).Select(a => new DateTime(y, a, 1) > bugunAy ? (decimal?)null : Math.Round(Model.Matris[y][a], 0)).ToArray() });
+    var kirilimlar = new[] {
+        ("kota", "Kotaya göre", Model.KotaKirilim),
+        ("tedarikci", "Tedarikçiye göre", Model.TedarikciKirilim),
+        ("kalem", "Kaleme göre", Model.KalemKirilim),
+        ("hastane", "Hastaneye göre", Model.HastaneKirilim)
+    };
+}
+
+@await Html.PartialAsync("_KotaDesignSystem")
+@await Html.PartialAsync("_KotaEkStil")
+
+@functions {
+    // Ay seçimi: "yyyy-MM" değerli açılır liste
+    private Microsoft.AspNetCore.Html.IHtmlContent AySec(string ad, string? secili, List<DateTime> aylar, CultureInfo tr)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"<select class=\"kt-input\" name=\"{ad}\" id=\"{ad}\">");
+        foreach (var g in aylar.GroupBy(x => x.Year))
+        {
+            sb.Append($"<optgroup label=\"{g.Key}\">");
+            foreach (var d in g)
+            {
+                var k = d.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+                sb.Append($"<option value=\"{k}\"{(k == secili ? " selected" : "")}>{tr.TextInfo.ToTitleCase(d.ToString("MMMM yyyy", tr))}</option>");
+            }
+            sb.Append("</optgroup>");
+        }
+        sb.Append("</select>");
+        return new Microsoft.AspNetCore.Html.HtmlString(sb.ToString());
+    }
+}
+
+<div class="kt-page">
+    <div class="kt-header">
+        <div class="kt-header-inner">
+            <div class="kt-header-title">
+                <div class="kt-header-icon"><i class="fas fa-chart-column"></i></div>
+                <div>
+                    <h1>Kota Raporlama</h1>
+                    <p>@(Model.SeciliKotaAd ?? "Tüm kotalar") · @Model.TurAd · @(Model.Tl ? "TL" : "USD")</p>
+                </div>
+            </div>
+            <div class="kt-header-actions">
+                <a class="kt-btn kt-btn-ghost" href="@Url.Action("Index", "KotaDashboard", new { area = "Finans" })"><i class="fas fa-chart-line"></i> Dashboard</a>
+                <a class="kt-btn kt-btn-ghost" href="@Url.Action("Index", "KotaGider", new { area = "Finans", kotaId = f.KotaId })"><i class="fas fa-calculator"></i> Gider hesaplama</a>
+            </div>
+        </div>
+    </div>
+
+    <form method="get" id="raporForm">
+        @* ═══ Süzgeç ═══ *@
+        <div class="kt-card">
+            <div class="kt-form-grid" style="align-items:end">
+                <div class="kt-form-group">
+                    <label class="kt-label" for="kotaId">Kota</label>
+                    <select name="kotaId" id="kotaId" class="kt-input" data-otomatik>
+                        <option value="">Tüm kotalar</option>
+                        @foreach (var k in Model.Kotalar)
+                        {
+                            <option value="@k.KotaID" selected="@(f.KotaId == k.KotaID)">@(string.IsNullOrWhiteSpace(k.KotaKodu) ? k.IsAdi : $"{k.KotaKodu} — {k.IsAdi}")</option>
+                        }
+                    </select>
+                </div>
+                <div class="kt-form-group">
+                    <label class="kt-label" for="tedarikciGrup">Tedarikçi grubu</label>
+                    <select name="tedarikciGrup" id="tedarikciGrup" class="kt-input" data-otomatik>
+                        <option value="">Tümü</option>
+                        <option value="Abbott" selected="@(f.TedarikciGrup == TedarikciGrup.Abbott)">Abbott</option>
+                        <option value="ThirdParty" selected="@(f.TedarikciGrup == TedarikciGrup.ThirdParty)">3rd Party</option>
+                        <option value="Ozem" selected="@(f.TedarikciGrup == TedarikciGrup.Ozem)">Özem</option>
+                        <option value="Diger" selected="@(f.TedarikciGrup == TedarikciGrup.Diger)">Diğer</option>
+                    </select>
+                </div>
+                <div class="kt-form-group">
+                    <span class="kt-label">Hareket</span>
+                    <div class="kg-segment">
+                        <label><input type="radio" name="tur" value="Gider" checked="@(f.Tur == KotaHareketTuru.Gider)" data-otomatik /><span>Gider</span></label>
+                        <label><input type="radio" name="tur" value="Gelir" checked="@(f.Tur == KotaHareketTuru.Gelir)" data-otomatik /><span>Gelir</span></label>
+                    </div>
+                </div>
+                <div class="kt-form-group">
+                    <span class="kt-label">Para birimi</span>
+                    <div class="kg-segment">
+                        <label><input type="radio" name="para" value="USD" checked="@(!Model.Tl)" data-otomatik /><span>USD</span></label>
+                        <label><input type="radio" name="para" value="TL" checked="@Model.Tl" data-otomatik /><span>TL</span></label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @* ═══ 1) YILLIK KARŞILAŞTIRMA ═══ *@
+        <div class="kt-card">
+            <div class="kt-section-title">
+                <div class="kt-section-icon"><i class="fas fa-calendar-days"></i></div>
+                <div>
+                    <h3>Yıllık karşılaştırma</h3>
+                    <div class="kg-kucuk kg-soluk">Her ay, yıllara göre yan yana. Son kolon @(oncekiYil.HasValue ? $"{sonYil} ile {oncekiYil}" : "yıllar") arasındaki farkı gösterir.</div>
+                </div>
+            </div>
+            <div id="yilGrafik" style="min-height:280px"></div>
+            <div class="kt-table-wrap" style="margin-top:12px">
+                <table class="kt-table kg-matris">
+                    <thead>
+                        <tr>
+                            <th>Ay</th>
+                            @foreach (var y in Model.Yillar) { <th>@y</th> }
+                            @if (oncekiYil.HasValue) { <th>@sonYil − @oncekiYil</th> }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (var a = 1; a <= 12; a++)
+                        {
+                            <tr>
+                                <td class="kt-cell-primary">@aylar[a - 1]</td>
+                                @foreach (var y in Model.Yillar)
+                                {
+                                    var v = Model.Matris[y][a];
+                                    <td class="kg-sayi @(v == 0 ? "bos" : "")">
+                                        @(v == 0 ? "—" : P(v))
+                                        @if (Model.Tl && Model.KurMatris[y][a] is decimal kr) { <span class="kg-yoy kg-soluk" title="Ortalama kur">kur @kr.ToString("N2", tr)</span> }
+                                    </td>
+                                }
+                                @if (oncekiYil.HasValue)
+                                {
+                                    var son = Model.Matris[sonYil][a]; var onc = Model.Matris[oncekiYil.Value][a];
+                                    var fark = son - onc;
+                                    <td class="kg-sayi">
+                                        @if (son == 0) { <span class="kg-soluk">—</span> }
+                                        else
+                                        {
+                                            <span class="@FarkSinif(fark)">@PF(fark)</span>
+                                            @if (onc != 0) { <span class="kg-yoy @FarkSinif(fark)">@Y(Math.Round(fark / onc * 100, 1))</span> }
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td>Toplam</td>
+                            @foreach (var y in Model.Yillar) { <td class="kg-sayi">@P(Model.YilToplam[y])</td> }
+                            @if (oncekiYil.HasValue)
+                            {
+                                var ft = Model.YilToplam[sonYil] - Model.YilToplam[oncekiYil.Value];
+                                <td class="kg-sayi"><span class="@FarkSinif(ft)">@PF(ft)</span></td>
+                            }
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            @if (oncekiYil.HasValue && sonYil == DateTime.Today.Year)
+            {
+                <div class="kg-aciklama" style="margin-top:12px"><i class="fas fa-circle-info"></i><span>@sonYil henüz bitmedi; yıl toplamını karşılaştırırken aşağıdaki "aynı dönem" karşılaştırmasını kullanın.</span></div>
+            }
+        </div>
+
+        @* ═══ 2) DÖNEM KARŞILAŞTIRMA ═══ *@
+        <div class="kt-card">
+            <div class="kt-section-title">
+                <div class="kt-section-icon"><i class="fas fa-code-compare"></i></div>
+                <div>
+                    <h3>Dönem karşılaştırma · fark nereden geldi?</h3>
+                    <div class="kg-kucuk kg-soluk">İki dönemi seçin; toplam fark kota, tedarikçi, kalem ve hastaneye göre ayrılır.</div>
+                </div>
+            </div>
+
+            <div class="kt-chip-row" style="margin-bottom:14px">
+                <button type="button" class="kt-chip" data-hizli="ay">Bu ay ↔ geçen ay</button>
+                <button type="button" class="kt-chip" data-hizli="3ay">Son 3 ay ↔ önceki 3 ay</button>
+                <button type="button" class="kt-chip" data-hizli="yilAyni">Bu yıl ↔ geçen yıl (aynı dönem)</button>
+                <button type="button" class="kt-chip" data-hizli="yilTam">Geçen yıl ↔ önceki yıl</button>
+                <button type="button" class="kt-chip" data-hizli="ayGecenYil">Bu ay ↔ geçen yılın aynı ayı</button>
+            </div>
+
+            <div class="kg-donem">
+                <div class="kg-donem-kutu">
+                    <span class="kt-label">A · karşılaştırılan dönem</span>
+                    <div class="kg-donem-sec">@AySec("aBas", f.ABas, ayListesi, tr)<span class="kg-soluk">→</span>@AySec("aBit", f.ABit, ayListesi, tr)</div>
+                </div>
+                <div class="kg-donem-kutu b">
+                    <span class="kt-label">B · bakılan dönem</span>
+                    <div class="kg-donem-sec">@AySec("bBas", f.BBas, ayListesi, tr)<span class="kg-soluk">→</span>@AySec("bBit", f.BBit, ayListesi, tr)</div>
+                </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; margin-top:12px">
+                <button type="submit" class="kt-btn kt-btn-primary"><i class="fas fa-code-compare"></i> Karşılaştır</button>
+            </div>
+
+            <div class="kg-fark-ozet">
+                <div class="kg-fark-kutu"><div class="ad">A · @Model.ADonemAd</div><div class="deger">@P(Model.AToplam)</div></div>
+                <div class="kg-fark-kutu"><div class="ad">B · @Model.BDonemAd</div><div class="deger">@P(Model.BToplam)</div></div>
+                <div class="kg-fark-kutu">
+                    <div class="ad">Fark (B − A)</div>
+                    <div class="deger @FarkSinif(Model.Fark)">@PF(Model.Fark)</div>
+                    <div class="alt">@(Model.FarkYuzde.HasValue ? Y(Model.FarkYuzde) + " değişim" : "A döneminde hareket yok")</div>
+                </div>
+                <div class="kg-fark-kutu">
+                    <div class="ad">TL farkında kurun payı</div>
+                    @if (Model.KurEtkisiTl.HasValue && Model.HacimEtkisiTl.HasValue)
+                    {
+                        var kurE = Model.KurEtkisiTl.Value; var hacE = Model.HacimEtkisiTl.Value;
+                        var top = Math.Abs(kurE) + Math.Abs(hacE);
+                        <div class="deger" style="font-size:18px">@((kurE > 0 ? "+" : kurE < 0 ? "−" : "") + Math.Abs(kurE).ToString("N0", tr)) ₺</div>
+                        <div class="alt">
+                            Kur @Model.AKur?.ToString("N2", tr) → @Model.BKur?.ToString("N2", tr).
+                            Tutar (adet/fiyat) değişimi: @((hacE > 0 ? "+" : hacE < 0 ? "−" : "") + Math.Abs(hacE).ToString("N0", tr)) ₺
+                        </div>
+                        @if (top > 0)
+                        {
+                            <div class="kg-etki" title="Kur etkisi / tutar etkisi">
+                                <span style="width:@((Math.Abs(kurE) / top * 100).ToString("0.#", inv))%; background:var(--kt-warn)"></span>
+                                <span style="width:@((Math.Abs(hacE) / top * 100).ToString("0.#", inv))%; background:var(--kt-primary)"></span>
+                            </div>
+                        }
+                    }
+                    else { <div class="alt" style="margin-top:8px">Kur etkisi için iki dönemde de TL karşılığı olan hareket gerekir.</div> }
+                </div>
+            </div>
+            <div class="kg-aciklama" style="margin-bottom:16px"><i class="fas fa-circle-info"></i><span>TL farkı = <b>kur etkisi</b> (B dönemi USD × kur farkı) + <b>tutar etkisi</b> (USD farkı × A dönemi kuru). Yani fiyat/adet hiç değişmese bile kur yükselince TL gider artar; bu kutu ikisini ayırır.</span></div>
+
+            <div class="kt-card kt-card-flush" style="margin:0; box-shadow:none">
+                <div class="kg-sekmeler" role="tablist">
+                    @foreach (var (id, ad, _) in kirilimlar)
+                    {
+                        <button type="button" role="tab" data-sekme="@id" class="@(id == "kota" ? "aktif" : "")">@ad</button>
+                    }
+                </div>
+                @foreach (var (id, ad, liste) in kirilimlar)
+                {
+                    var maks = liste.Count > 0 ? liste.Max(x => Math.Abs(x.Fark)) : 0;
+                    <div class="kg-sekme-icerik" data-sekme-icerik="@id" hidden="@(id != "kota")">
+                        @if (liste.Count == 0)
+                        {
+                            <div class="kt-empty"><i class="fas fa-inbox"></i><p>Bu iki dönemde hareket yok.</p></div>
+                        }
+                        else
+                        {
+                            <div class="kt-table-wrap">
+                                <table class="kt-table">
+                                    <thead>
+                                        <tr>
+                                            <th>@ad.Replace(" göre", "").Replace("Kotaya", "Kota").Replace("Tedarikçiye", "Tedarikçi").Replace("Kaleme", "Kalem").Replace("Hastaneye", "Hastane")</th>
+                                            <th class="text-right">A</th>
+                                            <th class="text-right">B</th>
+                                            <th class="text-right">Fark</th>
+                                            <th class="text-right kg-gizle-mobil">Değişim</th>
+                                            <th class="kg-gizle-mobil">Toplam farktaki payı</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var x in liste)
+                                        {
+                                            <tr>
+                                                <td class="kt-cell-primary">@x.Ad @if (!string.IsNullOrEmpty(x.Alt)) { <div class="kg-kucuk kg-soluk" style="font-weight:400">@x.Alt</div> }</td>
+                                                <td class="text-right kg-sayi">@P(x.A)</td>
+                                                <td class="text-right kg-sayi">@P(x.B)</td>
+                                                <td class="text-right kg-sayi"><span class="@FarkSinif(x.Fark)">@PF(x.Fark)</span></td>
+                                                <td class="text-right kg-sayi kg-gizle-mobil">@(x.A == 0 && x.B != 0 ? "yeni" : x.B == 0 && x.A != 0 ? "bitti" : Y(x.Yuzde))</td>
+                                                <td class="kg-gizle-mobil kg-sayi">
+                                                    <span class="kg-pay">@(x.Pay.HasValue ? x.Pay.Value.ToString("N0", tr) + "%" : "—")</span>
+                                                    @if (maks > 0)
+                                                    {
+                                                        <span class="kg-pay-cubuk" style="width:@((Math.Abs(x.Fark) / maks * 120).ToString("0", inv))px; background:@(x.Fark * (Model.Filtre.Tur == KotaHareketTuru.Gider ? 1 : -1) > 0 ? "var(--kt-neg)" : "var(--kt-pos)")"></span>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+       
+    </form>
+</div>
+
+<script>
+(function () {
+    const form = document.getElementById('raporForm');
+    form.querySelectorAll('[data-otomatik]').forEach(el => el.addEventListener('change', () => form.submit()));
+
+    // Sekmeler
+    document.querySelectorAll('[data-sekme]').forEach(b => b.addEventListener('click', () => {
+        document.querySelectorAll('[data-sekme]').forEach(x => x.classList.toggle('aktif', x === b));
+        document.querySelectorAll('[data-sekme-icerik]').forEach(x => x.hidden = x.dataset.sekmeIcerik !== b.dataset.sekme);
+    }));
+
+    // Hızlı dönemler
+    const pad = n => String(n).padStart(2, '0');
+    const k = d => d.getFullYear() + '-' + pad(d.getMonth() + 1);
+    const ay = (y, m) => new Date(y, m, 1);
+    function sec(id, deger) {
+        const s = document.getElementById(id);
+        const v = [...s.options].map(o => o.value).sort();
+        if (!v.includes(deger)) deger = deger < v[0] ? v[0] : v[v.length - 1];
+        s.value = deger;
+    }
+    document.querySelectorAll('[data-hizli]').forEach(b => b.addEventListener('click', () => {
+        const n = new Date(), y = n.getFullYear(), m = n.getMonth();
+        let a1, a2, b1, b2;
+        switch (b.dataset.hizli) {
+            case 'ay': b1 = b2 = ay(y, m); a1 = a2 = ay(y, m - 1); break;
+            case '3ay': b1 = ay(y, m - 2); b2 = ay(y, m); a1 = ay(y, m - 5); a2 = ay(y, m - 3); break;
+            case 'yilAyni': b1 = ay(y, 0); b2 = ay(y, m); a1 = ay(y - 1, 0); a2 = ay(y - 1, m); break;
+            case 'yilTam': b1 = ay(y - 1, 0); b2 = ay(y - 1, 11); a1 = ay(y - 2, 0); a2 = ay(y - 2, 11); break;
+            case 'ayGecenYil': b1 = b2 = ay(y, m); a1 = a2 = ay(y - 1, m); break;
+        }
+        sec('aBas', k(a1)); sec('aBit', k(a2)); sec('bBas', k(b1)); sec('bBit', k(b2));
+        form.submit();
+    }));
+    // Bitiş başlangıçtan önce olamaz
+    [['aBas', 'aBit'], ['bBas', 'bBit']].forEach(([b, s]) => {
+        const eb = document.getElementById(b), es = document.getElementById(s);
+        eb.addEventListener('change', () => { if (es.value < eb.value) es.value = eb.value; });
+        es.addEventListener('change', () => { if (es.value < eb.value) eb.value = es.value; });
+    });
+
+    // Grafik (ApexCharts sayfanın sonunda yükleniyor → yüklenince çiz)
+    window.addEventListener('load', () => { if (!window.ApexCharts) return;
+        const seri = @Html.Raw(JsonSerializer.Serialize(grafik));
+        const renk = ['#cbd5e1', '#94a3b8', '#64748b', '#4f46e5'].slice(-seri.length);
+        const sembol = '@s';
+        const fmt = v => (sembol === '₺' ? '' : '$') + Number(v).toLocaleString('tr-TR', { maximumFractionDigits: 0 }) + (sembol === '₺' ? ' ₺' : '');
+        new ApexCharts(document.getElementById('yilGrafik'), {
+            chart: { type: 'line', height: 280, toolbar: { show: false }, fontFamily: 'Inter, sans-serif' },
+            series: seri,
+            xaxis: { categories: @Html.Raw(JsonSerializer.Serialize(aylar.Select(a => a.Substring(0, 3)))) },
+            yaxis: { labels: { formatter: v => fmt(v) } },
+            colors: renk,
+            stroke: { width: seri.map((_, i) => i === seri.length - 1 ? 3.5 : 2), curve: 'smooth' },
+            markers: { size: seri.map((_, i) => i === seri.length - 1 ? 4 : 0) },
+            legend: { position: 'top', horizontalAlign: 'right' },
+            grid: { borderColor: '#e2e8f0', strokeDashArray: 4 },
+            tooltip: { shared: true, y: { formatter: v => fmt(v) } },
+            dataLabels: { enabled: false }
+        }).render();
+    });
+})();
+</script>
