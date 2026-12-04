@@ -1,4 +1,5 @@
 ﻿using ClosedXML.Excel;
+using CRMOzem.Business.Helpers;
 using CRMOzem.Business.Interfaces;
 using CRMOzem.Core.Enums;
 using CRMOzem.Core.Models;
@@ -67,7 +68,7 @@ namespace CRMOzem.Web.Areas.Lojistik.Controllers
 
             var basliklar = new[]
             {
-                "Hastane", "Son Sayım", "Eldeki Stok", "Aylık Tüketim", "Kaç Ay Yeter",
+                "Hastane", "Son Sayım", "Aylık Tüketim", "Ne Kadar Yeter",
                 "Dönemde Gönderilen", "Dönemde Kullanılan", "Fark", "Durum"
             };
             const int bas = 4;
@@ -91,15 +92,13 @@ namespace CRMOzem.Web.Areas.Lojistik.Controllers
                 }
                 else ws.Cell(r, 2).Value = "sayım yok";
 
-                if (h.StokTest.HasValue) ws.Cell(r, 3).Value = Math.Round(h.StokTest.Value, 0);
-                else ws.Cell(r, 3).Value = "sayım yok";
-                ws.Cell(r, 4).Value = Math.Round(h.AylikTest, 0);
-                if (h.StokAy.HasValue) ws.Cell(r, 5).Value = h.StokAy.Value; else ws.Cell(r, 5).Value = "—";
-                ws.Cell(r, 6).Value = Math.Round(h.GonderilenTest, 0);
-                ws.Cell(r, 7).Value = Math.Round(h.KullanilanTest, 0);
-                ws.Cell(r, 8).Value = Math.Round(h.FarkTest, 0);
+                ws.Cell(r, 3).Value = Math.Round(h.AylikTest, 0);
+                ws.Cell(r, 4).Value = StokSure.Metin(h.StokAy);
+                ws.Cell(r, 5).Value = Math.Round(h.GonderilenTest, 0);
+                ws.Cell(r, 6).Value = Math.Round(h.KullanilanTest, 0);
+                ws.Cell(r, 7).Value = Math.Round(h.FarkTest, 0);
 
-                var d = ws.Cell(r, 9);
+                var d = ws.Cell(r, 8);
                 d.Value = DengeAdi(h.Denge);
                 d.Style.Fill.BackgroundColor = XLColor.FromHtml(h.Denge switch
                 {
@@ -114,12 +113,10 @@ namespace CRMOzem.Web.Areas.Lojistik.Controllers
 
             // Toplam satırı
             ws.Cell(r, 1).Value = "TOPLAM";
-            ws.Cell(r, 3).Value = Math.Round(vm.ToplamStok, 0);
-            ws.Cell(r, 4).Value = Math.Round(vm.ToplamAylik, 0);
-            if (vm.ToplamStokAy.HasValue) ws.Cell(r, 5).Value = vm.ToplamStokAy.Value;
-            ws.Cell(r, 6).Value = Math.Round(vm.ToplamGonderilen, 0);
-            ws.Cell(r, 7).Value = Math.Round(vm.ToplamKullanilan, 0);
-            ws.Cell(r, 8).Value = Math.Round(vm.ToplamGonderilen - vm.ToplamKullanilan, 0);
+            ws.Cell(r, 3).Value = Math.Round(vm.ToplamAylik, 0);
+            ws.Cell(r, 5).Value = Math.Round(vm.ToplamGonderilen, 0);
+            ws.Cell(r, 6).Value = Math.Round(vm.ToplamKullanilan, 0);
+            ws.Cell(r, 7).Value = Math.Round(vm.ToplamGonderilen - vm.ToplamKullanilan, 0);
             ws.Range(r, 1, r, basliklar.Length).Style.Font.Bold = true;
             ws.Range(r, 1, r, basliklar.Length).Style.Border.TopBorder = XLBorderStyleValues.Thin;
 

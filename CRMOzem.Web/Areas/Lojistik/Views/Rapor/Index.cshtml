@@ -1,4 +1,5 @@
 ﻿@model CRMOzem.Core.ViewModels.RaporIndexVm
+@using CRMOzem.Business.Helpers
 @{
     ViewData["Title"] = "Stok Raporu";
     Layout = "~/Views/Shared/_Layout.cshtml";
@@ -82,61 +83,11 @@
         <a class="kt-chip" asp-action="Urun"><i class="fas fa-box" style="margin-right:6px;"></i>Nerede ne var? (ürüne göre)</a>
     </div>
 
-    @* ═══ ÖZET ═══ *@
-    <div class="kt-kpi-grid">
-        <div class="kt-kpi accent-dark">
-            <div class="kt-kpi-head">
-                <div class="kt-kpi-label">Hastanelerdeki Stok</div>
-                <div class="kt-kpi-icon"><i class="fas fa-boxes-stacked"></i></div>
-            </div>
-            @if (Model.SayimliHastane > 0)
-            {
-                <div class="kt-kpi-value">@Sayi(Model.ToplamStok)</div>
-                <div class="kt-kpi-foot">
-                    test · @Model.SayimliHastane hastanenin sayımından
-                    @if (Model.ToplamStokAy.HasValue)
-                    {
-                        <text> · @Model.ToplamStokAy.Value.ToString("0.#", tr) ay yeter</text>
-                    }
-                </div>
-            }
-            else
-            {
-                <div class="kt-kpi-value" style="color:var(--kt-ink-400);">—</div>
-                <div class="kt-kpi-foot">fiziki sayım girilince hesaplanır</div>
-            }
-        </div>
-        <div class="kt-kpi accent-primary">
-            <div class="kt-kpi-head">
-                <div class="kt-kpi-label">Gönderilen</div>
-                <div class="kt-kpi-icon"><i class="fas fa-truck"></i></div>
-            </div>
-            <div class="kt-kpi-value">@Sayi(Model.ToplamGonderilen)</div>
-            <div class="kt-kpi-foot">test · son @Model.DonemAy ay</div>
-        </div>
-        <div class="kt-kpi accent-pos">
-            <div class="kt-kpi-head">
-                <div class="kt-kpi-label">Kullanılan</div>
-                <div class="kt-kpi-icon"><i class="fas fa-vial"></i></div>
-            </div>
-            <div class="kt-kpi-value">@Sayi(Model.ToplamKullanilan)</div>
-            <div class="kt-kpi-foot">test · son @Model.DonemAy ay</div>
-        </div>
-        <div class="kt-kpi accent-warn">
-            <div class="kt-kpi-head">
-                <div class="kt-kpi-label">Gönderim − Kullanım</div>
-                <div class="kt-kpi-icon"><i class="fas fa-scale-balanced"></i></div>
-            </div>
-            <div class="kt-kpi-value">@((Model.ToplamGonderilen - Model.ToplamKullanilan).ToString("+#,0;-#,0;0", tr))</div>
-            <div class="kt-kpi-foot">@Model.Dengeli dengeli · @Model.Birikiyor birikiyor · @Model.Eriyor eriyor@(Model.KontrolEdilmeli > 0 ? $" · {Model.KontrolEdilmeli} kontrol edilmeli" : "")</div>
-        </div>
-    </div>
-
     @if (Model.SayimsizHastane > 0)
     {
         <div class="kt-card" style="border-left:3px solid var(--kt-warn); padding:12px 18px; font-size:13px; color:var(--kt-ink-700);">
             <i class="fas fa-clipboard-list" style="color:var(--kt-warn); margin-right:6px;"></i>
-            <strong>@Model.SayimsizHastane hastanenin fiziki sayımı yok</strong> — bu hastanelerde eldeki stok ve kaç ay yeteceği hesaplanmaz.
+            <strong>@Model.SayimsizHastane hastanenin fiziki sayımı yok</strong> — bu hastanelerde stoğun ne kadar yeteceği hesaplanmaz.
             Sayımlar girilip Dashboard'dan "Sayımları Yenile" denince oluşur.
         </div>
     }
@@ -169,9 +120,8 @@
                         <tr>
                             <th>Hastane</th>
                             <th>Son Sayım</th>
-                            <th class="text-right">Eldeki Stok</th>
                             <th class="text-right">Aylık Tüketim</th>
-                            <th class="text-center">Kaç Ay Yeter</th>
+                            <th class="text-center">Ne Kadar Yeter</th>
                             <th>Gönderilen / Kullanılan</th>
                             <th class="text-right">Fark</th>
                             <th>Durum</th>
@@ -203,25 +153,11 @@
                                         <span style="color:var(--kt-warn-700);">sayım yok</span>
                                     }
                                 </td>
-                                <td class="text-right">
-                                    @if (h.StokTest < 0)
-                                    {
-                                        <span style="color:var(--kt-warn-700); font-size:12.5px;" title="Sayımdan sonra kaydedilen kullanım, sayım + gönderimden fazla — gönderim kaydı eksik olabilir">kayıt tutarsız</span>
-                                    }
-                                    else if (h.StokTest.HasValue)
-                                    {
-                                        <strong style="@(h.StokTest < 0 ? "color:var(--kt-neg);" : "")" title="@(h.StokTest < 0 ? "Sayımdan sonra kaydedilen kullanım, gönderimden fazla" : "")">@Sayi(h.StokTest.Value)</strong> <span class="text-muted" style="font-size:11px;">test</span>
-                                    }
-                                    else
-                                    {
-                                        <span style="color:var(--kt-warn-700); font-size:12.5px;" title="Fiziki sayım girilmeden stok hesaplanmaz">sayım yok</span>
-                                    }
-                                </td>
                                 <td class="text-right">@h.AylikTest.ToString("N0", tr)</td>
                                 <td class="text-center">
                                     @if (h.StokAy.HasValue)
                                     {
-                                        <strong style="color:@(h.StokAy < 1 ? "var(--kt-neg)" : h.StokAy < 2 ? "var(--kt-warn-700)" : "var(--kt-ink-900)");">@h.StokAy.Value.ToString("0.#", tr) ay</strong>
+                                        <strong style="color:@(h.StokAy < 1 ? "var(--kt-neg)" : h.StokAy < 2 ? "var(--kt-warn-700)" : "var(--kt-ink-900)");">@StokSure.Metin(h.StokAy)</strong>
                                     }
                                     else
                                     {
@@ -279,7 +215,7 @@
             <span><strong style="color:var(--kt-ink-700);">Kayıtları kontrol edin</strong>: fark 3 katı aşıyor — gerçek tüketim farkı değil, kayıt sorunu (eksik gönderim ya da kutu / test karışıklığı); ayrıntı Veri Kontrol'de</span>
         </div>
         <div style="font-size:11.5px; color:var(--kt-ink-400); margin-top:6px;">
-            Miktarlar test adedidir. Eldeki stok yalnızca fiziki sayımı olan hastanede hesaplanır.
+            Miktarlar test adedidir. Stoğun ne kadar yeteceği yalnızca fiziki sayımı olan hastanede hesaplanır; ürün ürün stok için hastaneye tıklayın.
             Gönderilen / kullanılan karşılaştırması, kullanımı girilen ürünler ve aylar üzerinden yapılır.
         </div>
     </div>

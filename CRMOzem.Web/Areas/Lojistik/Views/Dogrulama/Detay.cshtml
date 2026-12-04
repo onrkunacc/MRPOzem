@@ -1,4 +1,5 @@
 ﻿@model CRMOzem.Core.ViewModels.Dogrulama.DogrulamaDetayVm
+@using CRMOzem.Business.Helpers
 @{
     ViewData["Title"] = $"Doğrulama · {Model.HospitalName}";
     Layout = "~/Views/Shared/_Layout.cshtml";
@@ -400,7 +401,7 @@
                                         if (k.StokAy.HasValue)
                                         {
                                             <div class="dg-buyuk" style="color:@(k.StokAy.Value < 1 ? "var(--kt-neg)" : "var(--kt-ink-900)");">
-                                                @Sayi(k.StokAy.Value) <span class="dg-birim">ay yeter</span>
+                                                @StokSure.Metin(k.StokAy)@if (k.StokAy.Value > 0) {<span class="dg-birim"> yeter</span>}
                                             </div>
                                         }
                                         <div class="dg-kucuk">
@@ -530,7 +531,7 @@
                                     </td>
                                     <td class="text-right" style="white-space:nowrap;">
                                         <strong style="color:@(e.Durum == StokDurumu.Kritik ? "var(--kt-neg)" : "var(--kt-warn-700)");">
-                                            @(e.StokAy.HasValue ? Sayi(e.StokAy.Value) + " ay" : "—")
+                                            @StokSure.Metin(e.StokAy)
                                         </strong>
                                         <div class="dg-kucuk">@Math.Max(0, e.HesapGuncelStok).ToString("N0", tr) test</div>
                                     </td>

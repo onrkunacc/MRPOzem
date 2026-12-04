@@ -1,4 +1,5 @@
 ﻿using ClosedXML.Excel;
+using CRMOzem.Business.Helpers;
 using CRMOzem.Business.Interfaces;
 using CRMOzem.Core.Enums;
 using CRMOzem.Core.ViewModels;
@@ -217,8 +218,8 @@ namespace CRMOzem.Web.Areas.Lojistik.Controllers
         }
 
         /// <summary>
-        /// Ürün tablosu — 8 sütun (hastane sütunu varsa 9). Stok ve tüketim
-        /// test adedidir; önerilen sipariş kutu (sipariş birimi) ve test olarak.
+        /// Ürün tablosu — 6 sütun (hastane sütunu varsa 7). Stok, tüketim ve
+        /// önerilen sipariş test adedidir; süre "1 ay 2 hafta" biçiminde.
         /// </summary>
         private static void UrunTablosu(IXLWorksheet ws, int baslikSatiri, List<(string? Hastane, StokHesapSatirVm Satir)> satirlar)
         {
@@ -228,8 +229,8 @@ namespace CRMOzem.Web.Areas.Lojistik.Controllers
             if (hastaneVar) basliklar.Add("Hastane");
             basliklar.AddRange(new[]
             {
-                "Ürün", "Durum", "Stok (test)", "Aylık Tüketim (test)", "Kaç Ay Yeter",
-                "Önerilen Sipariş", "Sipariş Birimi", "Önerilen (test)"
+                "Ürün", "Durum", "Stok (test)", "Aylık Tüketim (test)", "Ne Kadar Yeter",
+                "Önerilen Sipariş (test)"
             });
 
             for (var i = 0; i < basliklar.Count; i++) ws.Cell(baslikSatiri, i + 1).Value = basliklar[i];
@@ -260,16 +261,11 @@ namespace CRMOzem.Web.Areas.Lojistik.Controllers
                 ws.Cell(r, c++).Value = s.HesapGuncelStok;
                 ws.Cell(r, c++).Value = s.OrtalamaAylikKullanim;
 
-                if (s.StokAy.HasValue) ws.Cell(r, c).Value = s.StokAy.Value;
-                else ws.Cell(r, c).Value = "—";
-                c++;
+                ws.Cell(r, c++).Value = StokSure.Metin(s.StokAy);
 
                 var oneri = ws.Cell(r, c++);
-                oneri.Value = s.OnerilenKutu;
-                if (s.OnerilenKutu > 0) oneri.Style.Font.Bold = true;
-
-                ws.Cell(r, c++).Value = s.Birim;
-                ws.Cell(r, c++).Value = s.OnerilenTest;
+                oneri.Value = s.OnerilenTest;
+                if (s.OnerilenTest > 0) oneri.Style.Font.Bold = true;
                 r++;
             }
 

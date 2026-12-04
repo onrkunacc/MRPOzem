@@ -1,4 +1,5 @@
 ﻿@model CRMOzem.Core.ViewModels.RaporUrunVm
+@using CRMOzem.Business.Helpers
 @{
     ViewData["Title"] = "Nerede Ne Var?";
     Layout = "~/Views/Shared/_Layout.cshtml";
@@ -92,11 +93,11 @@
             </div>
             <div class="kt-kpi accent-warn">
                 <div class="kt-kpi-head">
-                    <div class="kt-kpi-label">Tümü Kaç Ay Yeter</div>
+                    <div class="kt-kpi-label">Tümü Ne Kadar Yeter</div>
                     <div class="kt-kpi-icon"><i class="fas fa-hourglass-half"></i></div>
                 </div>
-                <div class="kt-kpi-value">@(Model.ToplamStokAy.HasValue ? Model.ToplamStokAy.Value.ToString("0.#", tr) : "—")</div>
-                <div class="kt-kpi-foot">ay</div>
+                <div class="kt-kpi-value">@StokSure.Metin(Model.ToplamStokAy)</div>
+                <div class="kt-kpi-foot">tüm hastanelerin stoğu</div>
             </div>
             <div class="kt-kpi accent-neg">
                 <div class="kt-kpi-head">
@@ -132,7 +133,7 @@
                             <th class="text-right">Eldeki Stok</th>
                             <th></th>
                             <th class="text-right">Aylık Tüketim</th>
-                            <th class="text-center">Kaç Ay Yeter</th>
+                            <th class="text-center">Ne Kadar Yeter</th>
                             <th>Durum</th>
                         </tr>
                     </thead>
@@ -151,7 +152,7 @@
                                 <td class="text-center">
                                     @if (h.StokAy.HasValue)
                                     {
-                                        <strong style="color:@(h.StokAy < 1 ? "var(--kt-neg)" : h.StokAy < 2 ? "var(--kt-warn-700)" : "var(--kt-ink-900)");">@h.StokAy.Value.ToString("0.#", tr) ay</strong>
+                                        <strong style="color:@(h.StokAy < 1 ? "var(--kt-neg)" : h.StokAy < 2 ? "var(--kt-warn-700)" : "var(--kt-ink-900)");">@StokSure.Metin(h.StokAy)</strong>
                                     }
                                     else
                                     {

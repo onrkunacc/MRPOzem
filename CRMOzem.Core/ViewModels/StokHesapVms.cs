@@ -274,6 +274,7 @@ namespace CRMOzem.Core.ViewModels
         public int DurgunSayisi { get; set; }
         public int OnerilenKalem { get; set; }
         public int OnerilenKutu { get; set; }
+        public int OnerilenTest { get; set; }
         public int BekleyenTalepSayisi { get; set; }
 
         public List<string> Uyarilar { get; set; } = new();

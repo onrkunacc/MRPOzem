@@ -870,7 +870,7 @@ namespace CRMOzem.Business.Services
             if (s.OrtalamaAylikKullanim > 0)
             {
                 parcalar.Add($"ayda ~{N(s.OrtalamaAylikKullanim)}");
-                if (s.StokAy.HasValue) parcalar.Add($"{s.StokAy.Value.ToString("0.#", TR)} ay yeter");
+                if (s.StokAy.HasValue) parcalar.Add($"{StokSure.Metin(s.StokAy)} yeter");
             }
 
             s.HesaplamaOzeti = string.Join(" · ", parcalar);
@@ -973,6 +973,7 @@ namespace CRMOzem.Business.Services
                     DurgunSayisi = p.DurgunSayisi,
                     OnerilenKalem = p.OnerilenKalemSayisi,
                     OnerilenKutu = p.OnerilenToplamKutu,
+                    OnerilenTest = p.OnerilenToplamTest,
                     BekleyenTalepSayisi = bekleyen.TryGetValue(p.HospitalID, out var b) ? b : 0,
                     Uyarilar = p.Uyarilar
                 });
@@ -1039,7 +1040,7 @@ namespace CRMOzem.Business.Services
             var ort = s.OrtalamaAylikKullanim;
             var talepMiktar = (decimal)talepTest / carpan;
 
-            string Ay(decimal v) => v.ToString("0.#", TR);
+            string Ay(decimal v) => StokSure.Metin(v); // "1 ay 2 hafta"
             string M(decimal v) => v.ToString("0.##", TR);
 
             // ── Tüketim yok ──
@@ -1089,7 +1090,7 @@ namespace CRMOzem.Business.Services
                     ? "Son 6 ayda aylık ortalama gönderim"
                     : "Aylık ortalama tüketim";
                 k.Gerekce = $"{neden} {kaynak} {M(ort / carpan)} {birim}; "
-                          + $"istenen {M(talepMiktar)} {birim} yaklaşık {Ay(kacAylik)} aylık ihtiyaca denk.";
+                          + $"istenen {M(talepMiktar)} {birim} yaklaşık {Ay(kacAylik)} yetecek kadar.";
                 return k;
             }
 
@@ -1105,7 +1106,7 @@ namespace CRMOzem.Business.Services
             var eldekiAy = eldeki / ort;
             var stokCumle = eldeki <= 0
                 ? "Stok tükenmiş görünüyor"
-                : $"Stok {Ay(eldekiAy)} ay yetiyor";
+                : $"Stok {Ay(eldekiAy)} yetiyor";
             var ekNot = "";
             if (s.Yolda > 0) ekNot += $" {s.Yolda.ToString("N0", TR)} test yolda.";
             if (oncekiBekleyenTest > 0) ekNot += $" Aynı ürün için daha önce gelmiş bekleyen talep var ({M((decimal)oncekiBekleyenTest / carpan)} {birim}).";
@@ -1116,21 +1117,21 @@ namespace CRMOzem.Business.Services
                 {
                     k.Renk = DogrulamaRengi.Yesil;
                     k.Baslik = "Uygun";
-                    k.Gerekce = $"Stok {Ay(eldekiAy)} ay yetiyor; sipariş gerekmiyor.";
+                    k.Gerekce = $"Stok {Ay(eldekiAy)} yetiyor; sipariş gerekmiyor.";
                 }
                 else if (k.SiparisSonrasiAy <= hedef + 1)
                 {
                     k.Renk = DogrulamaRengi.Sari;
                     k.Baslik = "Gerek yok";
-                    k.Gerekce = $"Stok zaten {Ay(eldekiAy)} ay yetiyor (hedef {hedef} ay). "
-                              + $"Bu siparişle {Ay(k.SiparisSonrasiAy.Value)} ay olur.";
+                    k.Gerekce = $"Stok zaten {Ay(eldekiAy)} yetiyor (hedef {hedef} ay). "
+                              + $"Bu siparişle stok {Ay(k.SiparisSonrasiAy.Value)} yeter.";
                 }
                 else
                 {
                     k.Renk = DogrulamaRengi.Kirmizi;
                     k.Baslik = "Fazla";
-                    k.Gerekce = $"Stok zaten {Ay(eldekiAy)} ay yetiyor (hedef {hedef} ay). "
-                              + $"Bu siparişle {Ay(k.SiparisSonrasiAy.Value)} aylık stok birikir.";
+                    k.Gerekce = $"Stok zaten {Ay(eldekiAy)} yetiyor (hedef {hedef} ay). "
+                              + $"Bu siparişle {Ay(k.SiparisSonrasiAy.Value)} yetecek stok birikir.";
                 }
             }
             else
@@ -1159,7 +1160,7 @@ namespace CRMOzem.Business.Services
                 }
 
                 k.Gerekce = $"{stokCumle}; {hedef} aylık hedef için {oneriKutu} {birim} gerekiyor, "
-                          + $"{M(talepMiktar)} {birim} istenmiş. Bu siparişle {Ay(k.SiparisSonrasiAy.Value)} ay olur.";
+                          + $"{M(talepMiktar)} {birim} istenmiş. Bu siparişle stok {Ay(k.SiparisSonrasiAy.Value)} yeter.";
             }
 
             k.Gerekce += ekNot;

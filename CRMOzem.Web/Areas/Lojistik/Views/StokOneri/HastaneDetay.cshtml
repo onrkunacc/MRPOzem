@@ -1,4 +1,5 @@
 ﻿@model CRMOzem.Core.ViewModels.HastaneStokPaneliVm
+@using CRMOzem.Business.Helpers
 @{
     ViewData["Title"] = $"Stok · {Model.HospitalName}";
     Layout = "~/Views/Shared/_Layout.cshtml";
@@ -25,21 +26,6 @@
         StokDurumu.Durgun => "durgun",
         _ => "veriyok"
     };
-    string GuvenText(VeriGuveni g) => g switch
-    {
-        VeriGuveni.Yuksek => "Yüksek",
-        VeriGuveni.Orta => "Orta",
-        VeriGuveni.Dusuk => "Düşük",
-        _ => "—"
-    };
-    string GuvenCls(VeriGuveni g) => g switch
-    {
-        VeriGuveni.Yuksek => "gv-yuksek",
-        VeriGuveni.Orta => "gv-orta",
-        VeriGuveni.Dusuk => "gv-dusuk",
-        _ => "gv-yok"
-    };
-
     // Çubuk ölçeği: hedefin 2 katı tam genişlik
     var cubukTavan = Model.HedefRunwayAy * 2m;
 }
@@ -219,6 +205,7 @@
         margin-top: 2px;
     }
 
+
     /* ── Yetme süresi çubuğu ─────────────────────────────────── */
     .so-cubuk {
         position: relative;
@@ -340,7 +327,7 @@
                         @Model.ToplamUrun ürün ·
                         @if (Model.OnerilenKalemSayisi > 0)
                         {
-                            <text><strong>@Model.OnerilenKalemSayisi kalem için sipariş öneriliyor</strong> (@Model.OnerilenToplamKutu.ToString("N0", tr) kutu)</text>
+                            <text><strong>@Model.OnerilenKalemSayisi kalem için sipariş öneriliyor</strong> (@Model.OnerilenToplamTest.ToString("N0", tr) test)</text>
                         }
                         else
                         {
@@ -401,11 +388,6 @@
                 <div class="alt">girilen son ay</div>
             </div>
             <div>
-                <div class="et">Veri Güveni</div>
-                <div class="dg"><span class="gv @GuvenCls(Model.Guven)" style="font-size:14px;">@GuvenText(Model.Guven)</span></div>
-                <div class="alt">hastane geneli</div>
-            </div>
-            <div>
                 <div class="et">Kurallar</div>
                 <div class="dg">@Model.HedefRunwayAy ay hedef</div>
                 <div class="alt">tedarik süresi @Model.TedarikGun gün</div>
@@ -452,10 +434,9 @@
                             <th>Ürün</th>
                             <th class="text-right">Bugünkü Stok</th>
                             <th class="text-right">Aylık Tüketim</th>
-                            <th>Kaç Ay Yeter <span style="font-weight:400; text-transform:none; letter-spacing:0;">(çizgi = hedef)</span></th>
+                            <th>Ne Kadar Yeter <span style="font-weight:400; text-transform:none; letter-spacing:0;">(çizgi = hedef)</span></th>
                             <th class="text-right">Önerilen Sipariş</th>
                             <th>Durum</th>
-                            <th>Veri Güveni</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -555,7 +536,7 @@
                                 <td>
                                     @if (s.StokAy.HasValue)
                                     {
-                                        <div style="font-weight:700; color:var(--kt-ink-900);">@Sayi(s.StokAy.Value) ay</div>
+                                        <div style="font-weight:700; color:var(--kt-ink-900); white-space:nowrap;">@StokSure.Metin(s.StokAy)</div>
                                         <div class="so-cubuk @kod">
                                             <i style="width:@(oran.ToString("0.#", inv))%"></i><b></b>
                                         </div>
@@ -569,11 +550,7 @@
                                 <td class="text-right" style="white-space:nowrap;">
                                     @if (s.OnerilenTest > 0)
                                     {
-                                        <div class="so-buyuk" style="color:var(--kt-primary);">@s.OnerilenKutu.ToString("N0", tr) <span class="so-birim">@s.Birim</span></div>
-                                        if (s.KutuBirimli)
-                                        {
-                                            <div class="so-kucuk">@s.OnerilenTest.ToString("N0", tr) test</div>
-                                        }
+                                        <div class="so-buyuk" style="color:var(--kt-primary);">@s.OnerilenTest.ToString("N0", tr) <span class="so-birim">test</span></div>
                                     }
                                     else if (stokBiliniyor && s.OrtalamaAylikKullanim > 0)
                                     {
@@ -587,13 +564,6 @@
 
                                 <td><span class="so-durum @kod">@DurumText(s.Durum)</span></td>
 
-                                <td>
-                                    <span class="gv @GuvenCls(s.Guven)" title="@s.GuvenNedeni">@GuvenText(s.Guven)</span>
-                                    @if (s.Guven != VeriGuveni.Yuksek && !string.IsNullOrWhiteSpace(s.GuvenNedeni))
-                                    {
-                                        <div class="so-kucuk" style="max-width:190px;">@s.GuvenNedeni</div>
-                                    }
-                                </td>
                             </tr>
                         }
                     </tbody>

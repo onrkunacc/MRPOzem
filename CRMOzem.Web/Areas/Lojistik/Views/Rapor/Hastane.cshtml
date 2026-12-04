@@ -1,4 +1,5 @@
 ﻿@model CRMOzem.Core.ViewModels.RaporHastaneVm
+@using CRMOzem.Business.Helpers
 @{
     var o = Model.Ozet;
     ViewData["Title"] = o.HospitalName + " — Rapor";
@@ -38,17 +39,83 @@
 @await Html.PartialAsync("~/Views/Shared/_KotaDesignSystem.cshtml")
 
 <style>
-    .rp-grafik { display: flex; align-items: flex-end; gap: 14px; height: 210px; padding: 26px 4px 0; overflow-x: auto; }
-    .rp-ay { flex: 1; min-width: 54px; display: flex; flex-direction: column; align-items: center; height: 100%; }
-    .rp-ay .sutunlar { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 4px; border-bottom: 1px solid var(--kt-border); }
-    .rp-ay .sutun { width: 18px; border-radius: 4px 4px 0 0; min-height: 2px; position: relative; }
-    .rp-ay .sutun.g { background: #4338ca; }
-    .rp-ay .sutun.k { background: #0891b2; }
-    .rp-ay .sutun.yok { background: repeating-linear-gradient(45deg, #e2e8f0, #e2e8f0 3px, #fff 3px, #fff 6px); height: 26px !important; }
-    .rp-ay .sutun span { position: absolute; top: -16px; left: 50%; transform: translateX(-50%); font-size: 10px; color: var(--kt-ink-500); white-space: nowrap; }
-    .rp-ay .ad { font-size: 11px; color: var(--kt-ink-500); margin-top: 6px; white-space: nowrap; }
-    .rp-aciklama { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--kt-ink-500); margin-top: 12px; }
-    .rp-aciklama i { margin-right: 5px; }
+    .rp-grafik {
+        display: flex;
+        align-items: flex-end;
+        gap: 14px;
+        height: 210px;
+        padding: 26px 4px 0;
+        overflow-x: auto;
+    }
+
+    .rp-ay {
+        flex: 1;
+        min-width: 54px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        height: 100%;
+    }
+
+        .rp-ay .sutunlar {
+            flex: 1;
+            width: 100%;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            gap: 4px;
+            border-bottom: 1px solid var(--kt-border);
+        }
+
+        .rp-ay .sutun {
+            width: 18px;
+            border-radius: 4px 4px 0 0;
+            min-height: 2px;
+            position: relative;
+        }
+
+            .rp-ay .sutun.g {
+                background: #4338ca;
+            }
+
+            .rp-ay .sutun.k {
+                background: #0891b2;
+            }
+
+            .rp-ay .sutun.yok {
+                background: repeating-linear-gradient(45deg, #e2e8f0, #e2e8f0 3px, #fff 3px, #fff 6px);
+                height: 26px !important;
+            }
+
+            .rp-ay .sutun span {
+                position: absolute;
+                top: -16px;
+                left: 50%;
+                transform: translateX(-50%);
+                font-size: 10px;
+                color: var(--kt-ink-500);
+                white-space: nowrap;
+            }
+
+        .rp-ay .ad {
+            font-size: 11px;
+            color: var(--kt-ink-500);
+            margin-top: 6px;
+            white-space: nowrap;
+        }
+
+    .rp-aciklama {
+        display: flex;
+        gap: 18px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: var(--kt-ink-500);
+        margin-top: 12px;
+    }
+
+        .rp-aciklama i {
+            margin-right: 5px;
+        }
 </style>
 
 <div class="kt-page">
@@ -106,10 +173,10 @@
         </div>
         <div class="kt-kpi accent-warn">
             <div class="kt-kpi-head">
-                <div class="kt-kpi-label">Kaç Ay Yeter</div>
+                <div class="kt-kpi-label">Ne Kadar Yeter</div>
                 <div class="kt-kpi-icon"><i class="fas fa-hourglass-half"></i></div>
             </div>
-            <div class="kt-kpi-value">@(o.StokAy.HasValue ? o.StokAy.Value.ToString("0.#", tr) : "—")</div>
+            <div class="kt-kpi-value">@StokSure.Metin(o.StokAy)</div>
             <div class="kt-kpi-foot">aylık tüketim @o.AylikTest.ToString("N0", tr) test</div>
         </div>
         <div class="kt-kpi accent-primary">
@@ -192,7 +259,7 @@
                             <th>Ürün</th>
                             <th class="text-right">Eldeki Stok</th>
                             <th class="text-right">Aylık Tüketim</th>
-                            <th class="text-center">Kaç Ay Yeter</th>
+                            <th class="text-center">Ne Kadar Yeter</th>
                             <th class="text-right">Gönderilen</th>
                             <th class="text-right">Kullanılan</th>
                             <th>Durum</th>
@@ -229,7 +296,7 @@
                                 <td class="text-center">
                                     @if (u.StokAy.HasValue)
                                     {
-                                        <strong style="color:@(u.StokAy < 1 ? "var(--kt-neg)" : u.StokAy < 2 ? "var(--kt-warn-700)" : "var(--kt-ink-900)");">@u.StokAy.Value.ToString("0.#", tr) ay</strong>
+                                        <strong style="color:@(u.StokAy < 1 ? "var(--kt-neg)" : u.StokAy < 2 ? "var(--kt-warn-700)" : "var(--kt-ink-900)");">@StokSure.Metin(u.StokAy)</strong>
                                     }
                                     else
                                     {
@@ -269,28 +336,28 @@
 </div>
 
 @section Scripts {
-@await Html.PartialAsync("_Sayfalama")
-<script>
-    (function () {
-        var satirlar = Array.prototype.slice.call(document.querySelectorAll('tr.rp-urun'));
-        var ara = document.getElementById('urunAra');
-        var tablo = document.getElementById('urunTablo');
-        var yok = document.getElementById('urunYok');
+    @await Html.PartialAsync("_Sayfalama")
+    <script>
+        (function () {
+            var satirlar = Array.prototype.slice.call(document.querySelectorAll('tr.rp-urun'));
+            var ara = document.getElementById('urunAra');
+            var tablo = document.getElementById('urunTablo');
+            var yok = document.getElementById('urunYok');
 
-        function uygula() {
-            var q = ara ? ara.value.trim().toLocaleLowerCase('tr-TR') : '';
-            var gorunen = 0;
-            satirlar.forEach(function (tr) {
-                var ok = !q || (tr.dataset.ara || '').indexOf(q) !== -1;
-                tr.dataset.suz = ok ? '1' : '0';
-                if (ok) gorunen++;
-            });
-            if (tablo) tablo.style.display = gorunen > 0 ? '' : 'none';
-            if (yok) yok.style.display = gorunen > 0 ? 'none' : 'block';
-            if (tablo && window.LjSayfala) window.LjSayfala.yenile(tablo);
-        }
+            function uygula() {
+                var q = ara ? ara.value.trim().toLocaleLowerCase('tr-TR') : '';
+                var gorunen = 0;
+                satirlar.forEach(function (tr) {
+                    var ok = !q || (tr.dataset.ara || '').indexOf(q) !== -1;
+                    tr.dataset.suz = ok ? '1' : '0';
+                    if (ok) gorunen++;
+                });
+                if (tablo) tablo.style.display = gorunen > 0 ? '' : 'none';
+                if (yok) yok.style.display = gorunen > 0 ? 'none' : 'block';
+                if (tablo && window.LjSayfala) window.LjSayfala.yenile(tablo);
+            }
 
-        if (ara) ara.addEventListener('input', uygula);
-    })();
-</script>
+            if (ara) ara.addEventListener('input', uygula);
+        })();
+    </script>
 }

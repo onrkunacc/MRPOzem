@@ -3,33 +3,11 @@
     ViewData["Title"] = "Stok ve Sipariş Önerisi";
     Layout = "~/Views/Shared/_Layout.cshtml";
     var tr = new System.Globalization.CultureInfo("tr-TR");
-
-    string GuvenText(VeriGuveni g) => g switch
-    {
-        VeriGuveni.Yuksek => "Yüksek",
-        VeriGuveni.Orta => "Orta",
-        VeriGuveni.Dusuk => "Düşük",
-        _ => "—"
-    };
-    string GuvenCls(VeriGuveni g) => g switch
-    {
-        VeriGuveni.Yuksek => "gv-yuksek",
-        VeriGuveni.Orta => "gv-orta",
-        VeriGuveni.Dusuk => "gv-dusuk",
-        _ => "gv-yok"
-    };
 }
 
 @await Html.PartialAsync("~/Views/Shared/_KotaDesignSystem.cshtml")
 
 <style>
-    .gv { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
-    .gv::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--kt-ink-400); }
-    .gv-yuksek { color: var(--kt-pos-700); } .gv-yuksek::before { background: var(--kt-pos); }
-    .gv-orta { color: var(--kt-warn-700); } .gv-orta::before { background: var(--kt-warn); }
-    .gv-dusuk { color: var(--kt-neg-700); } .gv-dusuk::before { background: var(--kt-neg); }
-    .gv-yok { color: var(--kt-ink-400); }
-
     /* ── "Nasıl hesaplanıyor" ────────────────────────────────── */
     .so-kural {
         display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px;
@@ -81,9 +59,6 @@
                         }
                     </select>
                 </form>
-                <a class="kt-btn kt-btn-dark" asp-action="OzetExcel" asp-route-hedefAy="@Model.HedefAy">
-                    <i class="fas fa-file-excel"></i> Yönetim Özeti (Excel)
-                </a>
             </div>
         </div>
     </div>
@@ -94,42 +69,6 @@
             <i class="fas fa-circle-exclamation" style="color:var(--kt-neg); margin-right:7px;"></i>@TempData["Error"]
         </div>
     }
-
-    @* ═══ ÖZET ═══ *@
-    <div class="kt-kpi-grid">
-        <div class="kt-kpi accent-dark">
-            <div class="kt-kpi-head">
-                <div class="kt-kpi-label">Takip Edilen Hastane</div>
-                <div class="kt-kpi-icon"><i class="fas fa-hospital"></i></div>
-            </div>
-            <div class="kt-kpi-value">@Model.HastaneSayisi</div>
-            <div class="kt-kpi-foot">@Model.SayimiOlan tanesinin fiziki sayımı var · @Model.ToplamUrun.ToString("N0", tr) ürün</div>
-        </div>
-        <div class="kt-kpi accent-neg">
-            <div class="kt-kpi-head">
-                <div class="kt-kpi-label">Kritik Ürün</div>
-                <div class="kt-kpi-icon"><i class="fas fa-triangle-exclamation"></i></div>
-            </div>
-            <div class="kt-kpi-value">@Model.ToplamKritik</div>
-            <div class="kt-kpi-foot">stok tedarik süresinden (@Model.TedarikGun gün) önce bitebilir · @Model.ToplamDusuk düşük</div>
-        </div>
-        <div class="kt-kpi accent-primary">
-            <div class="kt-kpi-head">
-                <div class="kt-kpi-label">Sipariş Önerilen</div>
-                <div class="kt-kpi-icon"><i class="fas fa-cart-flatbed"></i></div>
-            </div>
-            <div class="kt-kpi-value">@Model.ToplamOnerilenKutu.ToString("N0", tr)</div>
-            <div class="kt-kpi-foot">kutu · @Model.ToplamOnerilenKalem kalem</div>
-        </div>
-        <div class="kt-kpi accent-pos">
-            <div class="kt-kpi-head">
-                <div class="kt-kpi-label">Veri Güveni</div>
-                <div class="kt-kpi-icon"><i class="fas fa-shield-halved"></i></div>
-            </div>
-            <div class="kt-kpi-value">@Model.GuvenYuksek<span style="font-size:15px; color:var(--kt-ink-400); font-weight:500;"> / @Model.HastaneSayisi</span></div>
-            <div class="kt-kpi-foot">yüksek · @Model.GuvenOrta orta · @Model.GuvenDusuk düşük</div>
-        </div>
-    </div>
 
     @* ═══ HASTANELER ═══ *@
     <div class="kt-card kt-card-flush">
@@ -153,11 +92,10 @@
                             <th>Hastane</th>
                             <th>Son Sayım</th>
                             <th>Kullanım Verisi</th>
-                            <th>Veri Güveni</th>
                             <th class="text-center">Ürün</th>
                             <th class="text-center">Kritik</th>
                             <th class="text-center">Düşük</th>
-                            <th class="text-right">Önerilen</th>
+                            <th class="text-right">Önerilen Sipariş</th>
                             <th class="text-center">Bekleyen Talep</th>
                             <th style="width:1%;"></th>
                         </tr>
@@ -195,7 +133,6 @@
                                         <span style="color:var(--kt-warn-700); font-size:12px;">girilmemiş</span>
                                     }
                                 </td>
-                                <td><span class="gv @GuvenCls(h.Guven)">@GuvenText(h.Guven)</span></td>
                                 <td class="text-center">@h.UrunSayisi</td>
                                 <td class="text-center">
                                     <span class="so-sayi @(h.KritikSayisi > 0 ? "kritik" : "sifir")">@h.KritikSayisi</span>
@@ -206,7 +143,7 @@
                                 <td class="text-right" style="white-space:nowrap;">
                                     @if (h.OnerilenKalem > 0)
                                     {
-                                        <strong>@h.OnerilenKutu.ToString("N0", tr) kutu</strong>
+                                        <strong>@h.OnerilenTest.ToString("N0", tr) test</strong>
                                         <div style="font-size:11px; color:var(--kt-ink-400);">@h.OnerilenKalem kalem</div>
                                     }
                                     else
