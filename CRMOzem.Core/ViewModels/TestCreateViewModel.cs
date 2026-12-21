@@ -11,6 +11,10 @@ namespace CRMOzem.Core.ViewModels
 
         [StringLength(30)]
         public string? SutCode { get; set; }
+
+        /// <summary>SGK SUT kodu (ihale takibi eşleşmesi).</summary>
+        [StringLength(30)]
+        public string? SgkSutKodu { get; set; }
         [StringLength(50)]
         public string? Kategori { get; set; }
 

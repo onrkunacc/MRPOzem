@@ -1,0 +1,173 @@
+@model CRMOzem.Core.ViewModels.IhaleTakipIndexVm
+@using System.Globalization
+@{
+    ViewData["Title"] = "İhale Takip";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+    string Ay(DateTime d) => d.ToString("MMM yyyy", tr);
+    string Yuzde(decimal v) => "%" + (v * 100m).ToString("0", tr);
+}
+
+@section Scripts {
+    <script src="~/js/ihale-takip.js" asp-append-version="true"></script>
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <h1>İhale Takip</h1>
+            <p>Hastanelerin ihalede aldığı testler, aylık istatistik girişiyle birikimli düşülür; kalan test ve kalan puan buradan izlenir.</p>
+        </div>
+        <div class="ym-ust-sag">
+            <a class="ym-btn ym-btn-ana" asp-action="Yeni"><i class="fe fe-plus"></i> Yeni ihale</a>
+        </div>
+    </div>
+
+    @if (Model.Ihaleler.Count == 0)
+    {
+        <div class="ym-kart ym-bos iht-bos">
+            <i class="fe fe-target"></i>
+            <div><b>Henüz ihale tanımlanmadı</b></div>
+            <div class="ym-soluk">Hastaneyi seçip ihale Excel'ini yükleyin ya da kalemleri hastanenin test setinden alın. Çalışılan testler istatistik girişinden otomatik düşülür.</div>
+            <a class="ym-btn ym-btn-ana" asp-action="Yeni" style="margin-top:1rem"><i class="fe fe-plus"></i> İlk ihaleyi tanımla</a>
+        </div>
+    }
+    else
+    {
+        <div class="ym-izgara ym-izgara-4 iht-kpiler">
+            <div class="ym-kart ym-kpi">
+                <div class="ym-kpi-ad">Takipteki ihale</div>
+                <div class="ym-kpi-deger">@Model.Ihaleler.Count</div>
+                <div class="ym-kpi-alt">aktif hastane ihalesi</div>
+            </div>
+            <div class="ym-kart ym-kpi">
+                <div class="ym-kpi-ad">Toplam ihale puanı</div>
+                <div class="ym-kpi-deger">@Model.ToplamIhalePuan.ToString("N0", tr)</div>
+                <div class="ym-kpi-alt">ihale SUT puanıyla</div>
+            </div>
+            <div class="ym-kart ym-kpi">
+                <div class="ym-kpi-ad">Kalan toplam puan</div>
+                <div class="ym-kpi-deger @(Model.ToplamKalanPuan < 0 ? "iht-eksi" : "")">@Model.ToplamKalanPuan.ToString("N0", tr)</div>
+                <div class="ym-kpi-alt">@(Model.ToplamIhalePuan > 0 ? Yuzde(Model.ToplamKalanPuan / Model.ToplamIhalePuan) + " kaldı" : "—")</div>
+            </div>
+            <div class="ym-kart ym-kpi @(Model.UyariliIhale > 0 ? "iht-kpi-uyari" : "")">
+                <div class="ym-kpi-ad">Dikkat gereken</div>
+                <div class="ym-kpi-deger">@Model.UyariliIhale</div>
+                <div class="ym-kpi-alt">aşılan ya da süre bitmeden tükenecek kalemi olan ihale</div>
+            </div>
+        </div>
+
+        <div class="ym-kart">
+            <div class="ym-arac">
+                <div class="ym-ara">
+                    <i class="fe fe-search"></i>
+                    <input type="search" class="ym-girdi" placeholder="Hastane ara…" data-iht-ara="#ihaleTablo" autocomplete="off" />
+                </div>
+                <span class="ym-soluk iht-arac-not"><i class="fe fe-info"></i> Çubuk: kullanılan puan · çizgi: geçen süre</span>
+            </div>
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo iht-tablo" id="ihaleTablo">
+                    <thead>
+                        <tr>
+                            <th>Hastane</th>
+                            <th>Son istatistik</th>
+                            <th class="ym-sayi-h">Kalan test</th>
+                            <th class="ym-sayi-h">Kalan puan</th>
+                            <th style="min-width:220px">Gerçekleşme</th>
+                            <th>Durum</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var i in Model.Ihaleler)
+                        {
+                            var url = Url.Action("Detay", new { id = i.HastaneIhaleID });
+                            var oran = Math.Min(1m, Math.Max(0m, i.GerceklesmeOrani));
+                            <tr class="iht-satir-link" data-href="@url" data-ara="@i.HastaneAdi.ToLower(tr) @((i.IhaleNo ?? "").ToLower(tr))">
+                                <td>
+                                    <a href="@url" class="iht-hastane">@i.HastaneAdi</a>
+                                    <div class="ym-soluk iht-kucuk">
+                                        @if (!string.IsNullOrWhiteSpace(i.IhaleNo)) { <span>@i.IhaleNo · </span> }
+                                        @Ay(i.BaslangicAyi) – @(i.BitisAyi.HasValue ? Ay(i.BitisAyi.Value) : "süresiz") · @i.KalemSayisi kalem
+                                    </div>
+                                </td>
+                                <td>
+                                    @if (i.SonVeriAyi.HasValue) { <span>@Ay(i.SonVeriAyi.Value)</span> }
+                                    else { <span class="ym-soluk">henüz yok</span> }
+                                </td>
+                                <td class="ym-sayi-h">
+                                    <b class="@(i.KalanTest < 0 ? "iht-eksi" : "")">@i.KalanTest.ToString("N0", tr)</b>
+                                    <div class="ym-soluk iht-kucuk">/ @i.IhaleToplamTest.ToString("N0", tr)</div>
+                                </td>
+                                <td class="ym-sayi-h">
+                                    <b class="@(i.KalanPuan < 0 ? "iht-eksi" : "")">@i.KalanPuan.ToString("N2", tr)</b>
+                                    <div class="ym-soluk iht-kucuk">/ @i.IhaleToplamPuan.ToString("N0", tr)</div>
+                                </td>
+                                <td>
+                                    <div class="iht-cubuk" title="Kullanılan puan @Yuzde(i.GerceklesmeOrani)@(i.SureOrani.HasValue ? " · geçen süre " + Yuzde(i.SureOrani.Value) : "")">
+                                        <div class="iht-cubuk-dolu @(i.GerceklesmeOrani > 1 ? "iht-cubuk-asim" : "")" style="width:@((oran * 100m).ToString("0.#", CultureInfo.InvariantCulture))%"></div>
+                                        @if (i.SureOrani.HasValue)
+                                        {
+                                            <div class="iht-cubuk-sure" style="left:@((i.SureOrani.Value * 100m).ToString("0.#", CultureInfo.InvariantCulture))%"></div>
+                                        }
+                                    </div>
+                                    <div class="iht-kucuk">
+                                        <b>@Yuzde(i.GerceklesmeOrani)</b> kullanıldı
+                                        @if (i.SureOrani.HasValue) { <span class="ym-soluk"> · geçen süre @Yuzde(i.SureOrani.Value)</span> }
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="iht-cipler">
+                                        @if (i.AsilanKalem > 0) { <span class="iht-cip iht-cip-tehlike" title="Çalışılan, ihale miktarını geçti">@i.AsilanKalem aşıldı</span> }
+                                        @if (i.TukenecekKalem > 0) { <span class="iht-cip iht-cip-uyari" title="Son 3 ayın hızıyla ihale bitmeden tükenecek">@i.TukenecekKalem erken bitecek</span> }
+                                        @if (i.EslesmeyenKalem > 0) { <span class="iht-cip" title="Kaleme sistem testi bağlı değil; çalışılan düşmüyor">@i.EslesmeyenKalem test bağlı değil</span> }
+                                        @if (i.AsilanKalem + i.TukenecekKalem + i.EslesmeyenKalem == 0) { <span class="ym-durum ym-durum-ok">Yolunda</span> }
+                                    </div>
+                                </td>
+                                <td class="iht-sag"><a class="ym-btn ym-btn-kucuk" href="@url">Aç <i class="fe fe-arrow-right"></i></a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="ym-bos" data-iht-bos hidden>Aramaya uyan hastane yok.</div>
+            </div>
+        </div>
+    }
+
+    @if (Model.IhalesizHastaneler.Count > 0 && Model.Ihaleler.Count > 0)
+    {
+        <details class="ym-kart iht-acilir">
+            <summary><i class="fe fe-plus-square"></i> İhalesi tanımlanmamış hastaneler <span class="ym-cip">@Model.IhalesizHastaneler.Count</span></summary>
+            <div class="iht-hastane-cipler">
+                @foreach (var h in Model.IhalesizHastaneler)
+                {
+                    <a class="ym-cip" asp-action="Yeni" asp-route-hospitalId="@h.HospitalID" title="Bu hastaneye ihale tanımla"><i class="fe fe-plus"></i> @h.HastaneAdi</a>
+                }
+            </div>
+        </details>
+    }
+
+    @if (Model.GecmisIhaleler.Count > 0)
+    {
+        <details class="ym-kart iht-acilir">
+            <summary><i class="fe fe-archive"></i> Geçmiş ihaleler <span class="ym-cip">@Model.GecmisIhaleler.Count</span></summary>
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo">
+                    <thead><tr><th>Hastane</th><th>İhale no</th><th>Dönem</th><th class="ym-sayi-h">Kalem</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var g in Model.GecmisIhaleler)
+                        {
+                            <tr>
+                                <td>@g.HastaneAdi</td>
+                                <td>@(string.IsNullOrWhiteSpace(g.IhaleNo) ? "—" : g.IhaleNo)</td>
+                                <td>@Ay(g.BaslangicAyi) – @(g.BitisAyi.HasValue ? Ay(g.BitisAyi.Value) : "süresiz")</td>
+                                <td class="ym-sayi-h">@g.KalemSayisi</td>
+                                <td class="iht-sag"><a class="ym-btn ym-btn-kucuk ym-btn-sade" asp-action="Detay" asp-route-id="@g.HastaneIhaleID">Görüntüle</a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    }
+</div>

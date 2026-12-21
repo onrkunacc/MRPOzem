@@ -11,11 +11,50 @@
     var hospitals = ViewBag.Hospitals as List<SelectListItem> ?? new List<SelectListItem>();
     var selectedMonth = ViewBag.SelectedMonth as string ?? DateTime.Now.ToString("yyyy-MM", CultureInfo.InvariantCulture);
     var buAy = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    var ihale = ViewBag.IhaleBilgileri as Dictionary<int, CRMOzem.Core.ViewModels.IhaleGirisBilgi> ?? new();
+    var ihaleVar = ihale.Count > 0;
 }
 
 @section Scripts {
     <script src="~/js/ay-secici.js" asp-append-version="true"></script>
     <script src="~/js/ist-giris.js" asp-append-version="true"></script>
+    @if (ihaleVar)
+    {
+        <script>
+            // İhale kalanı: yazılan miktar düşülerek canlı gösterilir (aynı SUT kodlu testler ortak kalanı paylaşır)
+            (function () {
+                var nf = new Intl.NumberFormat('tr-TR');
+                var form = document.getElementById('girisForm');
+                if (!form) return;
+                function mod() { var r = form.querySelector('input[name="ConflictMode"]:checked') || form.querySelector('input[name="ConflictMode"]'); return r ? r.value : 'add'; }
+                function guncelle() {
+                    var m = mod(), dus = {};
+                    form.querySelectorAll('tr[data-sut-anahtar]').forEach(function (tr) {
+                        var inp = tr.querySelector('.js-amount');
+                        var v = parseInt(inp && inp.value, 10) || 0;
+                        var mevcut = parseInt(tr.getAttribute('data-mevcut'), 10) || 0;
+                        var d = 0;
+                        if (v > 0) d = m === 'overwrite' ? v - mevcut : m === 'skip' ? (mevcut > 0 ? 0 : v) : v;
+                        var k = tr.getAttribute('data-sut-anahtar');
+                        dus[k] = (dus[k] || 0) + d;
+                    });
+                    form.querySelectorAll('tr[data-sut-anahtar]').forEach(function (tr) {
+                        var k = tr.getAttribute('data-sut-anahtar');
+                        var kalan = (parseInt(tr.getAttribute('data-ihale-kalan'), 10) || 0) - (dus[k] || 0);
+                        var el = tr.querySelector('[data-ihale-kalan-yaz]');
+                        if (!el) return;
+                        el.textContent = nf.format(kalan);
+                        el.classList.toggle('iht-eksi', kalan < 0);
+                        var deg = tr.querySelector('[data-ihale-degisim]');
+                        if (deg) deg.hidden = !(dus[k]);
+                    });
+                }
+                form.addEventListener('input', guncelle);
+                form.addEventListener('change', guncelle);
+                guncelle();
+            })();
+        </script>
+    }
 }
 
 <div class="ym ym-genis">
@@ -116,6 +155,10 @@
                         <th class="ist-no">#</th>
                         <th class="ist-sirala" data-sort="testname">Test<span class="ist-yon">⇅</span></th>
                         <th class="ist-sirala ym-sayi-h ist-gizle-mobil" data-sort="mevcut">Bu ay kayıtlı<span class="ist-yon">⇅</span></th>
+                        @if (ihaleVar)
+                        {
+                            <th class="ym-sayi-h ist-gizle-mobil" title="İhale test sayısı − ihale başından bu yana çalışılan (bu ayın kayıtları dahil). Yazdığınız miktar düşülerek gösterilir.">İhale kalan</th>
+                        }
                         <th class="ym-sayi-h">Kullanılan miktar</th>
                     </tr>
                 </thead>
@@ -124,7 +167,8 @@
                     {
                         var r = Model.Rows[i];
                         var kutu = r.GirisTipi == TestGirisTipi.Kutu;
-                        <tr data-testname="@((r.TestName ?? "").ToLowerInvariant())"
+                        var ib = ihale.TryGetValue(r.TestID, out var bilgi) ? bilgi : null;
+                        <tr data-sut-anahtar="@(ib?.KalemAnahtar)" data-ihale-kalan="@(ib?.Kalan)" data-testname="@((r.TestName ?? "").ToLowerInvariant())"
                             data-sutcode="@((r.SutCode ?? "").ToLowerInvariant())"
                             data-tip="@r.GirisTipi.ToString().ToLowerInvariant()"
                             data-mevcut="@r.MevcutAdet">
@@ -137,6 +181,19 @@
                             <td class="ym-sayi-h ist-gizle-mobil ist-mevcut">
                                 @if (r.MevcutAdet > 0) { <b>@r.MevcutAdet.ToString("N0", tr)</b> } else { <span class="ym-soluk">—</span> }
                             </td>
+                            @if (ihaleVar)
+                            {
+                                <td class="ym-sayi-h ist-gizle-mobil">
+                                    @if (ib != null)
+                                    {
+                                        <b data-ihale-kalan-yaz class="@(ib.Kalan < 0 ? "iht-eksi" : "")">@ib.Kalan.ToString("N0", tr)</b>
+                                        <div class="ist-kutu-bilgi" title="İhale kalemi: @ib.KalemAdi@(ib.OrtakTestSayisi > 1 ? " · " + ib.OrtakTestSayisi + " test bu kaleme bağlı; kalan ortaktır." : "")">
+                                            / @ib.IhaleTestSayisi.ToString("N0", tr)@(ib.OrtakTestSayisi > 1 ? " · ortak" : "")<span data-ihale-degisim hidden> · girişle</span>
+                                        </div>
+                                    }
+                                    else { <span class="ym-soluk">—</span> }
+                                </td>
+                            }
                             <td class="ym-sayi-h">
                                 <input type="hidden" name="Rows[@i].TestID" value="@r.TestID" />
                                 <input type="number" min="0" step="1" inputmode="numeric" class="ym-girdi ist-miktar js-amount"

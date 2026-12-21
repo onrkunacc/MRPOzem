@@ -11,6 +11,13 @@ namespace CRMOzem.Core.Models
         [StringLength(100)]
         public string TestName { get; set; }
 
+        /// <summary>
+        /// SGK SUT kodu ("L100680", "906880") — ihale takibinde kalemle eşleşme bu alanla yapılır.
+        /// Not: <see cref="SutCode"/> adına rağmen referans/stok numarası taşır (lojistik eşleşmesi); ona dokunulmaz.
+        /// </summary>
+        [StringLength(30)]
+        public string? SgkSutKodu { get; set; }
+
         [StringLength(30)]
         public string? SutCode { get; set; }
         [StringLength(50)]

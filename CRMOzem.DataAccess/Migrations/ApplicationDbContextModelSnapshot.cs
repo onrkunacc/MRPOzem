@@ -1377,6 +1377,101 @@ namespace CRMOzem.DataAccess.Migrations
                     b.ToTable("FollowDocuments");
                 });
 
+            modelBuilder.Entity("CRMOzem.Core.Models.HastaneIhale", b =>
+                {
+                    b.Property<int>("HastaneIhaleID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("HastaneIhaleID"));
+
+                    b.Property<string>("Aciklama")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("Aktif")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("BaslangicAyi")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("BitisAyi")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("GuncellemeTarihi")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("GuncelleyenAd")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("HospitalID")
+                        .HasColumnType("int");
+
+                    b.Property<string>("IhaleNo")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("IhaleSutYili")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OlusturanAd")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<DateTime>("OlusturmaTarihi")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("HastaneIhaleID");
+
+                    b.HasIndex("HospitalID", "Aktif");
+
+                    b.ToTable("HastaneIhaleleri", "ozem");
+                });
+
+            modelBuilder.Entity("CRMOzem.Core.Models.HastaneIhaleKalem", b =>
+                {
+                    b.Property<int>("HastaneIhaleKalemID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("HastaneIhaleKalemID"));
+
+                    b.Property<int>("HastaneIhaleID")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("IhaleSutPuani")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("IhaleTestSayisi")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Sira")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SutAnahtar")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("SutKodu")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("TestAdi")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.HasKey("HastaneIhaleKalemID");
+
+                    b.HasIndex("HastaneIhaleID", "SutAnahtar")
+                        .IsUnique();
+
+                    b.ToTable("HastaneIhaleKalemleri", "ozem");
+                });
+
             modelBuilder.Entity("CRMOzem.Core.Models.Hospital", b =>
                 {
                     b.Property<int>("HospitalID")
@@ -2774,6 +2869,10 @@ namespace CRMOzem.DataAccess.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<string>("SgkSutKodu")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<string>("SutCode")
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
@@ -2784,6 +2883,8 @@ namespace CRMOzem.DataAccess.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.HasKey("TestID");
+
+                    b.HasIndex("SgkSutKodu");
 
                     b.ToTable("Tests", "ozem");
                 });
@@ -3491,6 +3592,28 @@ namespace CRMOzem.DataAccess.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("CRMOzem.Core.Models.HastaneIhale", b =>
+                {
+                    b.HasOne("CRMOzem.Core.Models.Hospital", "Hospital")
+                        .WithMany()
+                        .HasForeignKey("HospitalID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Hospital");
+                });
+
+            modelBuilder.Entity("CRMOzem.Core.Models.HastaneIhaleKalem", b =>
+                {
+                    b.HasOne("CRMOzem.Core.Models.HastaneIhale", "HastaneIhale")
+                        .WithMany("Kalemler")
+                        .HasForeignKey("HastaneIhaleID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("HastaneIhale");
+                });
+
             modelBuilder.Entity("CRMOzem.Core.Models.HospitalAylikIstatistik", b =>
                 {
                     b.HasOne("CRMOzem.Core.Models.Hospital", "Hospital")
@@ -4003,6 +4126,11 @@ namespace CRMOzem.DataAccess.Migrations
             modelBuilder.Entity("CRMOzem.Core.Models.ExpenseReport", b =>
                 {
                     b.Navigation("ExpenseDetails");
+                });
+
+            modelBuilder.Entity("CRMOzem.Core.Models.HastaneIhale", b =>
+                {
+                    b.Navigation("Kalemler");
                 });
 
             modelBuilder.Entity("CRMOzem.Core.Models.Hospital", b =>

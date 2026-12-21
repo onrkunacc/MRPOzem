@@ -16,15 +16,18 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
         private readonly IStatisticsService _statisticsService;
         private readonly IUsageTemplateService _usageTemplateService;
         private readonly ApplicationDbContext _context;
+        private readonly IIhaleTakipService _ihaleTakip;
 
         public UsageController(
             IStatisticsService statisticsService,
             IUsageTemplateService usageTemplateService,
-            ApplicationDbContext context)
+            ApplicationDbContext context,
+            IIhaleTakipService ihaleTakip)
         {
             _statisticsService = statisticsService;
             _usageTemplateService = usageTemplateService;
             _context = context;
+            _ihaleTakip = ihaleTakip;
         }
 
         [HttpGet]
@@ -79,6 +82,9 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
 
                 var m = month ?? new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1);
                 var vm = await _usageTemplateService.BuildFormAsync(hospitalId.Value, m, ct);
+
+                // İhale takibi: satır yanında ihale miktarı ve kalan (yalnızca bilgi; kayda etkisi yok)
+                ViewBag.IhaleBilgileri = await _ihaleTakip.GirisBilgileriAsync(hospitalId.Value, m, ct);
 
                 ViewBag.SelectedMonth = m.ToString("yyyy-MM");
                 return View(vm);

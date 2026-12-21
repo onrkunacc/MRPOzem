@@ -8,10 +8,17 @@ using Microsoft.EntityFrameworkCore;
 namespace CRMOzem.Web.Areas.Istatistik.Controllers
 {
     [Area("Istatistik")]
-    
+
     [Authorize(Roles = "Yönetici,İstatistik,Lojistik")]
     public class TestController : Controller
     {
+        /// <summary>SGK SUT kodu: boşluksuz, büyük harf; boşsa null.</summary>
+        private static string? SgkKod(string? kod)
+        {
+            var a = CRMOzem.Business.Helpers.SutKodu.Anahtar(kod);
+            return a == "" ? null : a;
+        }
+
         private readonly ApplicationDbContext _context;
 
         public TestController(ApplicationDbContext context)
@@ -36,7 +43,8 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
                     var s = search.Trim();
                     query = query.Where(t =>
                         t.TestName.Contains(s) ||
-                        (t.SutCode != null && t.SutCode.Contains(s)));
+                        (t.SutCode != null && t.SutCode.Contains(s)) ||
+                        (t.SgkSutKodu != null && t.SgkSutKodu.Contains(s)));
                 }
 
                 if (!string.IsNullOrWhiteSpace(kategori))
@@ -60,6 +68,7 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
                         TestID = t.TestID,
                         TestName = t.TestName,
                         SutCode = t.SutCode,
+                        SgkSutKodu = t.SgkSutKodu,
                         Kategori = t.Kategori,
                         Platform = t.Platform,
                         GirisTipi = t.GirisTipi,
@@ -121,6 +130,7 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
                 {
                     TestName = model.TestName?.Trim() ?? "",
                     SutCode = model.SutCode?.Trim(),
+                    SgkSutKodu = SgkKod(model.SgkSutKodu),
                     Kategori = string.IsNullOrWhiteSpace(model.Kategori) ? null : model.Kategori.Trim(),
                     Platform = string.IsNullOrWhiteSpace(model.Platform) ? null : model.Platform.Trim(),
                     GirisTipi = model.GirisTipi,
@@ -159,6 +169,7 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
                     TestID = test.TestID,
                     TestName = test.TestName,
                     SutCode = test.SutCode,
+                    SgkSutKodu = test.SgkSutKodu,
                     Kategori = test.Kategori,
                     Platform = test.Platform,
                     GirisTipi = test.GirisTipi,
@@ -199,6 +210,7 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
 
                 existing.TestName = model.TestName?.Trim() ?? "";
                 existing.SutCode = model.SutCode?.Trim();
+                existing.SgkSutKodu = SgkKod(model.SgkSutKodu);
                 existing.Kategori = string.IsNullOrWhiteSpace(model.Kategori) ? null : model.Kategori.Trim();
                 existing.Platform = string.IsNullOrWhiteSpace(model.Platform) ? null : model.Platform.Trim();
                 existing.GirisTipi = model.GirisTipi;

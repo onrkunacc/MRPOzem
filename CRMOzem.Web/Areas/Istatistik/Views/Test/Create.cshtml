@@ -174,10 +174,17 @@
                 </div>
 
                 <!-- Stok Kodu -->
-                <div class="col-12 col-lg-4">
+                <div class="col-12 col-md-6 col-lg-2">
                     <label asp-for="SutCode" class="test-form-label">Stok Kodu</label>
                     <input asp-for="SutCode" class="form-control form-control-lg" placeholder="Örn: L102890" />
                     <span asp-validation-for="SutCode" class="text-danger small"></span>
+                </div>
+
+                <!-- SGK SUT Kodu (ihale takibi) -->
+                <div class="col-12 col-md-6 col-lg-2">
+                    <label asp-for="SgkSutKodu" class="test-form-label" title="SGK SUT kodu — İhale Takip'te kalemle bu kodla eşleşir">SUT Kodu</label>
+                    <input asp-for="SgkSutKodu" class="form-control form-control-lg" placeholder="Örn: L100680" style="text-transform:uppercase" />
+                    <span asp-validation-for="SgkSutKodu" class="text-danger small"></span>
                 </div>
 
                 <!-- Kategori -->

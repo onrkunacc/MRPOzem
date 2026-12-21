@@ -58,6 +58,10 @@ namespace CRMOzem.DataAccess.Context
         public DbSet<KotaFiyatDegisim> KotaFiyatDegisimleri { get; set; } = null!;
         public DbSet<KotaGiderHesap> KotaGiderHesaplari { get; set; } = null!;
         public DbSet<KotaGiderHesapKalem> KotaGiderHesapKalemleri { get; set; } = null!;
+
+        // İstatistik — hastane ihale takibi
+        public DbSet<HastaneIhale> HastaneIhaleleri { get; set; } = null!;
+        public DbSet<HastaneIhaleKalem> HastaneIhaleKalemleri { get; set; } = null!;
         public DbSet<FizikiSayimSnapshot> FizikiSayimSnapshotlari { get; set; } = null!;
         public DbSet<SiparisTalep> SiparisTalepler { get; set; } = null!;
         public DbSet<SiparisTalepKalem> SiparisTalepKalemleri { get; set; } = null!;
@@ -427,6 +431,7 @@ namespace CRMOzem.DataAccess.Context
             builder.Entity<Test>(e =>
             {
                 e.ToTable("Tests", "ozem");
+                e.HasIndex(x => x.SgkSutKodu);
                 e.Property(x => x.GirisTipi)
                  .HasConversion<string>()  // "Adet" / "Kutu" string olarak saklanır, okunaklı
                  .HasMaxLength(20)
@@ -543,6 +548,23 @@ namespace CRMOzem.DataAccess.Context
                 e.HasKey(x => x.KotaGiderHesapKalemID);
                 e.HasIndex(x => x.KotaGiderHesapID);
                 e.HasOne(x => x.Hesap).WithMany(h => h.Kalemler).HasForeignKey(x => x.KotaGiderHesapID).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // ── İstatistik: hastane ihale takibi ─────────────────
+            builder.Entity<HastaneIhale>(e =>
+            {
+                e.ToTable("HastaneIhaleleri", "ozem");
+                e.HasKey(x => x.HastaneIhaleID);
+                e.HasIndex(x => new { x.HospitalID, x.Aktif });
+                e.HasOne(x => x.Hospital).WithMany().HasForeignKey(x => x.HospitalID).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            builder.Entity<HastaneIhaleKalem>(e =>
+            {
+                e.ToTable("HastaneIhaleKalemleri", "ozem");
+                e.HasKey(x => x.HastaneIhaleKalemID);
+                e.HasIndex(x => new { x.HastaneIhaleID, x.SutAnahtar }).IsUnique();   // bir ihalede bir SUT kodu bir kez
+                e.HasOne(x => x.HastaneIhale).WithMany(h => h.Kalemler).HasForeignKey(x => x.HastaneIhaleID).OnDelete(DeleteBehavior.Cascade);
             });
 
             // KotaHareket'e HospitalID FK ekle (nullable, SetNull davranışı)

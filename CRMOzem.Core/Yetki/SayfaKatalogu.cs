@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace CRMOzem.Core.Yetki
 {
-    
+
     /// <summary>Menüde görünen bir bağlantı.</summary>
     public sealed record SayfaBaglantisi(string Baslik, string Area, string Controller, string Action);
 
@@ -217,6 +217,16 @@ namespace CRMOzem.Core.Yetki
                 Kapsam = new[] { new SayfaKapsami("Istatistik", "Report") },
                 Baglantilar = new[] { new SayfaBaglantisi("Raporlama", "Istatistik", "Report", "Index") },
                 VarsayilanRoller = R("İstatistik", "Aplikasyon", "Lojistik", "İstatistikGiris") },
+            new() {
+                Anahtar = "istatistik.ihaletakip", Modul = "istatistik", Baslik = "İhale Takip", Ikon = "fe-target",
+                Kapsam = new[] { new SayfaKapsami("Istatistik", "IhaleTakip") },
+                Baglantilar = new[] { new SayfaBaglantisi("İhale Takip", "Istatistik", "IhaleTakip", "Index") },
+                VarsayilanRoller = R("İstatistik") },
+            new() {
+                Anahtar = "istatistik.sutpuan", Modul = "istatistik", Baslik = "SUT Puanları", Ikon = "fe-award",
+                Kapsam = new[] { new SayfaKapsami("Istatistik", "SutPoint") },
+                Baglantilar = new[] { new SayfaBaglantisi("SUT Puanları", "Istatistik", "SutPoint", "Index") },
+                VarsayilanRoller = R("İstatistik") },
 
             // ── Kota Takip ───────────────────────────────────────
             new() {

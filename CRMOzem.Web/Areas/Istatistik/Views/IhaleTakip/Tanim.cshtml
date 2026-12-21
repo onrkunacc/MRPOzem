@@ -1,0 +1,293 @@
+@model CRMOzem.Core.ViewModels.IhaleTanimFormVm
+@using Microsoft.AspNetCore.Mvc.Rendering
+@using CRMOzem.Web.Areas.Istatistik.Models
+@using System.Globalization
+@{
+    ViewData["Title"] = Model.Yeni ? "Yeni İhale" : "İhaleyi Düzenle";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+    var hastaneler = ViewBag.Hastaneler as List<SelectListItem> ?? new();
+    var hatalar = ViewBag.Hatalar as List<string> ?? new();
+    var buAy = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    string Ondalik(decimal? d) => d.HasValue ? d.Value.ToString("0.##", tr) : "";
+    var kalemler = Model.Kalemler.Count > 0 ? Model.Kalemler : new List<CRMOzem.Core.ViewModels.IhaleTanimKalemVm> { new() };
+    var testAd = Model.TestSecenekleri.ToDictionary(t => t.TestID, t => t);
+    var bagsiz = Model.Kalemler.Count(k => k.TestIdleri.Count == 0 && !string.IsNullOrWhiteSpace(k.TestAdi));
+}
+
+@section Scripts {
+    <script src="~/js/ay-secici.js" asp-append-version="true"></script>
+    <script src="~/js/ihale-takip.js" asp-append-version="true"></script>
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            @if (Model.Yeni)
+            {
+                <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> İhale Takip</a>
+            }
+            else
+            {
+                <a class="ym-geri" asp-action="Detay" asp-route-id="@Model.HastaneIhaleID"><i class="fe fe-arrow-left"></i> İhale takibine dön</a>
+            }
+            <h1>@(Model.Yeni ? "Yeni ihale" : "İhaleyi düzenle")</h1>
+            <p>İhale başındaki test sayıları bir kez girilir; çalışılan testler istatistik girişinden, kaleme bağlı testlerden otomatik düşülür.</p>
+        </div>
+    </div>
+
+    @if (hatalar.Count > 0)
+    {
+        <div class="ym-bildirim ym-bildirim-hata">
+            <i class="fe fe-alert-circle"></i>
+            <div>
+                <b>Kaydedilemedi.</b>
+                <ul class="iht-liste">@foreach (var h in hatalar.Take(12)) { <li>@h</li> }</ul>
+                @if (hatalar.Count > 12) { <div>… ve @(hatalar.Count - 12) hata daha.</div> }
+            </div>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(Model.KaynakDosya))
+    {
+        <div class="ym-bildirim ym-bildirim-bilgi">
+            <i class="fe fe-file-text"></i>
+            <div><b>Excel okundu:</b> @Model.KaynakDosya. Kontrol edip <b>Kaydet</b>'e basın; kaydetmeden hiçbir şey değişmez.</div>
+        </div>
+    }
+    @if (Model.Uyarilar.Count > 0)
+    {
+        <div class="ym-bildirim ym-bildirim-uyari">
+            <i class="fe fe-alert-triangle"></i>
+            <ul class="iht-liste">@foreach (var u in Model.Uyarilar.Take(10)) { <li>@u</li> }</ul>
+        </div>
+    }
+
+    <form method="post" asp-action="Kaydet" enctype="multipart/form-data" id="tanimForm" data-iht-tanim novalidate>
+        @Html.AntiForgeryToken()
+        @if (!Model.Yeni) { <input type="hidden" name="HastaneIhaleID" value="@Model.HastaneIhaleID" /> }
+
+        <div class="ym-kart iht-bolum">
+            <div class="ym-kart-baslik"><h2>İhale bilgileri</h2></div>
+            <div class="ym-kart-ic iht-form-izgara">
+                <div class="ym-alan iht-alan-genis">
+                    <label class="ym-etiket-kucuk" for="hastane">Hastane</label>
+                    @if (Model.Yeni)
+                    {
+                        <select id="hastane" name="HospitalID" class="ym-girdi" required data-iht-hastane data-yeni-url="@Url.Action("Yeni")">
+                            <option value="0">Hastane seçin…</option>
+                            @foreach (var h in hastaneler) { <option value="@h.Value" selected="@h.Selected">@h.Text</option> }
+                        </select>
+                    }
+                    else
+                    {
+                        <input type="hidden" name="HospitalID" value="@Model.HospitalID" />
+                        <input type="text" id="hastane" class="ym-girdi" value="@Model.HastaneAdi" disabled />
+                    }
+                </div>
+                <div class="ym-alan">
+                    <label class="ym-etiket-kucuk" for="ihaleNo">İhale no <span class="ym-soluk">(isteğe bağlı)</span></label>
+                    <input type="text" id="ihaleNo" name="IhaleNo" class="ym-girdi" maxlength="100" value="@Model.IhaleNo" placeholder="ör. 2025/123456" />
+                </div>
+                <div class="ym-alan">
+                    <label class="ym-etiket-kucuk" for="basAy">Başlangıç ayı</label>
+                    <partial name="_AySecici" model='new AySecici { Ad = "BaslangicAyi", Id = "basAy", Secili = Model.BaslangicAyi, Ilk = buAy.AddYears(-5), Son = buAy.AddYears(1), Etiket = "Başlangıç ayı" }' />
+                </div>
+                <div class="ym-alan">
+                    <label class="ym-etiket-kucuk" for="bitAy">Bitiş ayı</label>
+                    <partial name="_AySecici" model='new AySecici { Ad = "BitisAyi", Id = "bitAy", Secili = Model.BitisAyi, Ilk = buAy.AddYears(-5), Son = buAy.AddYears(5), BosEtiket = "Süresiz", Etiket = "Bitiş ayı" }' />
+                </div>
+                <div class="ym-alan">
+                    <label class="ym-etiket-kucuk" for="sutYil">İhale SUT yılı</label>
+                    <input type="number" id="sutYil" name="IhaleSutYili" class="ym-girdi" min="2000" max="2100" value="@Model.IhaleSutYili" />
+                </div>
+                <div class="ym-alan iht-alan-tam">
+                    <label class="ym-etiket-kucuk" for="aciklama">Açıklama <span class="ym-soluk">(isteğe bağlı)</span></label>
+                    <input type="text" id="aciklama" name="Aciklama" class="ym-girdi" maxlength="500" value="@Model.Aciklama" />
+                </div>
+            </div>
+            @if (!string.IsNullOrEmpty(Model.PasifeDusecekIhale))
+            {
+                <div class="ym-bildirim ym-bildirim-uyari iht-ic-bildirim">
+                    <i class="fe fe-info"></i>
+                    <div>Bu hastanenin aktif bir ihalesi var (<b>@Model.PasifeDusecekIhale</b>). Yeni ihale kaydedilince o ihale <b>geçmişe</b> alınır; kayıtları silinmez.</div>
+                </div>
+            }
+        </div>
+
+        <div class="ym-kart iht-bolum">
+            <div class="ym-kart-baslik">
+                <h2>Kalemler</h2>
+                <span class="ym-cip" data-iht-kalem-sayac>@Model.Kalemler.Count kalem</span>
+                <span class="iht-cip iht-cip-uyari" data-iht-bagsiz @(bagsiz == 0 ? "hidden" : "")><span>@bagsiz</span>&nbsp;kalemde test bağlı değil</span>
+                <div class="ym-sag iht-baslik-sag">
+                    <label class="iht-yil-alan" title="Güncel SUT sütunundaki puanlar bu yılın SUT puan tablosuna yazılır">
+                        Güncel SUT yılı
+                        <input type="number" name="GuncelSutYili" class="ym-girdi" min="2000" max="2100" value="@Model.GuncelSutYili" />
+                    </label>
+                </div>
+            </div>
+
+            <div class="iht-kaynak">
+                <div class="iht-kaynak-kutu">
+                    <i class="fe fe-upload-cloud"></i>
+                    <div>
+                        <b>İhale Excel'inden doldur</b>
+                        <div class="ym-soluk iht-kucuk">SUT KODU, TEST, İHALE SUT PUANI, İHALE TEST SAYISI ve GÜNCEL SUT PUANI sütunları okunur. Mevcut kalem listesi dosyadakilerle değişir.</div>
+                    </div>
+                    <input type="file" name="dosya" accept=".xlsx,.xlsm" class="ym-girdi iht-dosya" data-iht-dosya />
+                    <button type="submit" class="ym-btn" formaction="@Url.Action("ExcelOku")" formnovalidate data-iht-excel-btn disabled><i class="fe fe-file-text"></i> Oku</button>
+                </div>
+                <div class="iht-kaynak-kutu">
+                    <i class="fe fe-link"></i>
+                    <div>
+                        <b>Testleri eşleştir</b>
+                        <div class="ym-soluk iht-kucuk">Testi bağlanmamış kalemlere, önceki ihalelerdeki bağlantılardan ve test adından öneri getirir.</div>
+                    </div>
+                    <button type="submit" class="ym-btn" formaction="@Url.Action("TestleriEslestir")" formnovalidate><i class="fe fe-zap"></i> Eşleştir</button>
+                </div>
+            </div>
+
+            <div class="ym-arac">
+                <div class="ym-ara">
+                    <i class="fe fe-search"></i>
+                    <input type="search" class="ym-girdi" placeholder="Test adı veya SUT kodu…" data-iht-ara="#kalemTablo" autocomplete="off" />
+                </div>
+                <span class="ym-soluk iht-arac-not">Ondalık için virgül kullanın (65,61).</span>
+                <div class="ym-sag iht-arac-sag">
+                    <button type="submit" class="ym-btn ym-btn-kucuk ym-btn-sade" formaction="@Url.Action("TestSetindenDoldur")" formnovalidate
+                            title="Hastanenin test setinde olup hiçbir kaleme bağlı olmayan testleri kalem olarak ekler"><i class="fe fe-list"></i> Test setinden ekle</button>
+                    <button type="button" class="ym-btn ym-btn-kucuk" data-iht-satir-ekle><i class="fe fe-plus"></i> Satır ekle</button>
+                </div>
+            </div>
+
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo iht-tablo iht-kalem-tablo" id="kalemTablo">
+                    <colgroup>
+                        <col style="width:40px" />
+                        <col style="width:104px" />
+                        <col />
+                        <col style="width:96px" />
+                        <col style="width:96px" />
+                        <col style="width:118px" />
+                        <col style="width:92px" />
+                        <col style="width:236px" />
+                        <col style="width:40px" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th class="iht-no">#</th>
+                            <th>SUT kodu</th>
+                            <th>Test</th>
+                            <th class="ym-sayi-h">İhale SUT puanı</th>
+                            <th class="ym-sayi-h">İhale test sayısı</th>
+                            <th class="ym-sayi-h">İhale toplam puan</th>
+                            <th class="ym-sayi-h">Güncel SUT puanı</th>
+                            <th title="Çalışılan test, buraya bağlanan sistem testlerinin aylık istatistiğinden toplanır. Kaydedince bu testlerin SUT kodu kalemin koduna ayarlanır.">Bağlı test</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody data-iht-kalemler>
+                        @for (int i = 0; i < kalemler.Count; i++)
+                        {
+                            var k = kalemler[i];
+                            <tr data-iht-satir data-ara="@((k.SutKodu ?? "").ToLower(tr)) @((k.TestAdi ?? "").ToLower(tr))">
+                                <td class="iht-no" data-iht-no>@(i + 1)</td>
+                                <td><input type="text" class="ym-girdi iht-kod" name="Kalemler[@i].SutKodu" value="@k.SutKodu" maxlength="30" aria-label="SUT kodu" /></td>
+                                <td><input type="text" class="ym-girdi" name="Kalemler[@i].TestAdi" value="@k.TestAdi" maxlength="300" aria-label="Test adı" /></td>
+                                <td><input type="text" inputmode="decimal" class="ym-girdi iht-sayi-girdi iht-kilitli" name="Kalemler[@i].IhaleSutPuani" value="@Ondalik(k.IhaleSutPuani)" data-iht-ondalik data-iht-puan aria-label="İhale SUT puanı" /></td>
+                                <td><input type="text" inputmode="numeric" class="ym-girdi iht-sayi-girdi iht-giris" name="Kalemler[@i].IhaleTestSayisi" value="@k.IhaleTestSayisi" data-iht-tam data-iht-adet aria-label="İhale test sayısı" /></td>
+                                <td class="ym-sayi-h iht-hesap" data-iht-toplam>—</td>
+                                <td><input type="text" inputmode="decimal" class="ym-girdi iht-sayi-girdi" name="Kalemler[@i].GuncelSutPuani" value="@Ondalik(k.GuncelSutPuani)" data-iht-ondalik aria-label="Güncel SUT puanı" /></td>
+                                <td class="iht-baglanti" data-iht-testler>
+                                    <div class="iht-test-cipler">
+                                        @foreach (var id in k.TestIdleri)
+                                        {
+                                            var t = testAd.GetValueOrDefault(id);
+                                            <span class="iht-test-cip @(k.Onerildi ? "iht-onerildi" : "") @(t?.SetDisi == true ? "iht-setdisi" : "")" data-test-id="@id"
+                                                  title="@(t == null ? "" : t.Ad + (t.Ref != null ? " · Ref " + t.Ref : "") + (t.SetDisi ? " · hastanenin test setinde aktif değil" : "") + (k.Onerildi ? " · sistem önerisi" : ""))">
+                                                <input type="hidden" name="Kalemler[@i].TestIdleri" value="@id" />
+                                                <span class="iht-test-cip-ad">@(t?.Ad ?? "Test #" + id)</span>
+                                                <button type="button" data-iht-test-cikar aria-label="Bağlantıyı kaldır">×</button>
+                                            </span>
+                                        }
+                                    </div>
+                                    <select class="iht-test-sec" data-iht-test-ekle aria-label="Test bağla"><option value="">+ Test bağla…</option></select>
+                                    @if (k.KutuGirisli) { <div class="iht-kucuk iht-uyari-yazi">Kutu ile giriliyor — ihale sayısını kutu olarak yazın.</div> }
+                                </td>
+                                <td><button type="button" class="ym-ikon-btn iht-sil" title="Satırı sil" aria-label="Satırı sil" data-iht-satir-sil><i class="fe fe-x"></i></button></td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr class="iht-toplam">
+                            <td></td>
+                            <td colspan="3">Toplam</td>
+                            <td class="ym-sayi-h" data-iht-genel-adet>—</td>
+                            <td class="ym-sayi-h" data-iht-genel-puan>—</td>
+                            <td colspan="3"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+                <div class="ym-bos" data-iht-bos hidden>Aramaya uyan kalem yok.</div>
+            </div>
+
+            <div class="iht-not">
+                <i class="fe fe-info"></i>
+                <div>
+                    <b>Çalışılan nasıl düşülür?</b> Her ay istatistik girişinde hastaneye girilen test sayıları, kaleme <b>bağlı testlerden</b> toplanır
+                    (aynı testin iki platformu varsa ikisi de bağlanabilir). Kaydedince bağlı testlerin <b>SUT Kodu</b> alanına kalemin kodu yazılır;
+                    böylece bu test diğer hastanelerde ve sonraki ihalelerde kendiliğinden eşleşir. Testlerin stok/referans koduna dokunulmaz.
+                    Güncel SUT sütunundaki puan, kaydedince bağlı testlerin @Model.GuncelSutYili SUT puanı olarak yazılır; boş bırakılırsa dokunulmaz.
+                    @if (Model.BaglanmamisTestler.Count > 0)
+                    {
+                        <details class="iht-baglanmamis">
+                            <summary>Test setinde olup hiçbir kaleme bağlanmamış <b>@Model.BaglanmamisTestler.Count test</b></summary>
+                            <div>@string.Join(" · ", Model.BaglanmamisTestler)</div>
+                        </details>
+                    }
+                </div>
+            </div>
+
+            <div class="ym-yapiskan-alt">
+                <span class="ym-soluk iht-kucuk" data-iht-ozet></span>
+                <div class="ym-sag">
+                    <a class="ym-btn ym-btn-sade" href="@(Model.Yeni ? Url.Action("Index") : Url.Action("Detay", new { id = Model.HastaneIhaleID }))">Vazgeç</a>
+                    <button type="submit" class="ym-btn ym-btn-ana"><i class="fe fe-save"></i> Kaydet</button>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    @if (!Model.Yeni)
+    {
+        <form method="post" asp-action="Sil" asp-route-id="@Model.HastaneIhaleID" class="iht-sil-form"
+              onsubmit="return confirm('Bu ihale ve kalemleri silinecek. İstatistik kayıtları etkilenmez; hastanenin önceki ihalesi varsa yeniden aktif olur. Devam edilsin mi?');">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="ym-btn ym-btn-sade ym-btn-kucuk iht-tehlike-btn"><i class="fe fe-trash-2"></i> İhaleyi sil</button>
+        </form>
+    }
+
+    <select id="testSecenekSablon" hidden aria-hidden="true">
+        @foreach (var t in Model.TestSecenekleri)
+        {
+            <option value="@t.TestID" data-ad="@t.Ad" data-sgk="@t.SgkSutKodu">@t.Ad@(t.Ref != null ? "  ·  " + t.Ref : "")@(t.SgkSutKodu != null ? "  ·  SUT " + t.SgkSutKodu : "")@(t.SetDisi ? "  (test setinde değil)" : "")</option>
+        }
+    </select>
+
+    <template id="kalemSablon">
+        <tr data-iht-satir data-ara="">
+            <td class="iht-no" data-iht-no></td>
+            <td><input type="text" class="ym-girdi iht-kod" data-ad="SutKodu" maxlength="30" aria-label="SUT kodu" /></td>
+            <td><input type="text" class="ym-girdi" data-ad="TestAdi" maxlength="300" aria-label="Test adı" /></td>
+            <td><input type="text" inputmode="decimal" class="ym-girdi iht-sayi-girdi iht-kilitli" data-ad="IhaleSutPuani" data-iht-ondalik data-iht-puan aria-label="İhale SUT puanı" /></td>
+            <td><input type="text" inputmode="numeric" class="ym-girdi iht-sayi-girdi iht-giris" data-ad="IhaleTestSayisi" data-iht-tam data-iht-adet aria-label="İhale test sayısı" /></td>
+            <td class="ym-sayi-h iht-hesap" data-iht-toplam>—</td>
+            <td><input type="text" inputmode="decimal" class="ym-girdi iht-sayi-girdi" data-ad="GuncelSutPuani" data-iht-ondalik aria-label="Güncel SUT puanı" /></td>
+            <td class="iht-baglanti" data-iht-testler>
+                <div class="iht-test-cipler"></div>
+                <select class="iht-test-sec" data-iht-test-ekle aria-label="Test bağla"><option value="">+ Test bağla…</option></select>
+            </td>
+            <td><button type="button" class="ym-ikon-btn iht-sil" title="Satırı sil" aria-label="Satırı sil" data-iht-satir-sil><i class="fe fe-x"></i></button></td>
+        </tr>
+    </template>
+</div>

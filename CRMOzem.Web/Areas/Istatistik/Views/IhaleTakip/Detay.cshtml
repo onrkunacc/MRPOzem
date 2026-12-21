@@ -1,0 +1,306 @@
+@model CRMOzem.Core.ViewModels.IhaleTakipDetayVm
+@using CRMOzem.Core.ViewModels
+@using CRMOzem.Business.Helpers
+@using CRMOzem.Web.Areas.Istatistik.Models
+@using System.Globalization
+@{
+    ViewData["Title"] = "İhale Takip · " + Model.HastaneAdi;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+    var inv = CultureInfo.InvariantCulture;
+    string Ay(DateTime d) => d.ToString("MMMM yyyy", tr);
+    string AyKisa(DateTime d) => d.ToString("MMM yyyy", tr);
+    string Yuzde(decimal v) => "%" + (v * 100m).ToString("0.#", tr);
+    string P(decimal v) => v.ToString("N2", tr);
+    string A(int v) => v.ToString("N0", tr);
+    string Isaretli(decimal v) => (v > 0 ? "+" : "") + v.ToString("N2", tr);
+    var seciliKey = AySecici.Anahtar(Model.SeciliAy);
+    var oran = Math.Min(1m, Math.Max(0m, Model.GerceklesmeOrani));
+    var kalanOran = Model.ToplamIhalePuan > 0 ? Model.ToplamKalanPuan / Model.ToplamIhalePuan : 0m;
+    var dikkat = Model.Asilan + Model.Tukenecek + Model.Eslesmeyen;
+
+    (string Sinif, string Metin) Durum(IhaleTakipKalemSatirVm s) => s.Durum switch
+    {
+        IhaleKalemDurum.Asildi => ("iht-cip-tehlike", "Aşıldı"),
+        IhaleKalemDurum.BitistenOnceTukenir => ("iht-cip-uyari", "Erken bitecek"),
+        IhaleKalemDurum.Yaklasiyor => ("iht-cip-uyari-acik", "%90 kullanıldı"),
+        IhaleKalemDurum.Eslesmedi => ("iht-cip-pasif", "Test bağlı değil"),
+        _ => ("", "")
+    };
+    string Filtre(IhaleTakipKalemSatirVm s) => s.Durum switch
+    {
+        IhaleKalemDurum.Asildi => "asildi uyarili",
+        IhaleKalemDurum.BitistenOnceTukenir => "tukenecek uyarili",
+        IhaleKalemDurum.Yaklasiyor => "yaklasiyor uyarili",
+        IhaleKalemDurum.Eslesmedi => "eslesmedi uyarili",
+        _ => ""
+    } + (s.Calisilan > 0 ? " calisilan" : "") + (s.IhaleTestSayisi > 0 ? " ihalede" : "");
+}
+
+@section Scripts {
+    <script src="~/js/ay-secici.js" asp-append-version="true"></script>
+    <script src="~/js/ihale-takip.js" asp-append-version="true"></script>
+}
+
+<div class="ym ym-genis iht-detay">
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> İhale Takip</a>
+            <h1>@Model.HastaneAdi</h1>
+            <p>
+                @if (!string.IsNullOrWhiteSpace(Model.IhaleNo)) { <span>İhale @Model.IhaleNo · </span> }
+                @Ay(Model.BaslangicAyi) – @(Model.BitisAyi.HasValue ? Ay(Model.BitisAyi.Value) : "süresiz")
+                · İhale SUT yılı @Model.IhaleSutYili
+                @if (!Model.Aktif) { <span class="ym-cip iht-gecmis-cip">Geçmiş ihale</span> }
+            </p>
+        </div>
+        <div class="ym-ust-sag">
+            <a class="ym-btn" asp-action="Duzenle" asp-route-id="@Model.HastaneIhaleID"><i class="fe fe-edit-2"></i> Düzenle</a>
+            <a class="ym-btn ym-btn-ana" asp-action="Excel" asp-route-id="@Model.HastaneIhaleID" asp-route-ay="@seciliKey"
+               title="İhale başından @Ay(Model.SeciliAy) ayına kadar her ay bir sayfa + özet"><i class="fe fe-download"></i> Excel'e aktar</a>
+        </div>
+    </div>
+
+    <form method="get" asp-action="Detay" asp-route-id="@Model.HastaneIhaleID" class="ym-kart iht-filtre">
+        <div class="iht-filtre-satir">
+            <div>
+                <label class="ym-etiket-kucuk" for="ay">Ay</label>
+                <partial name="_AySecici" model='new AySecici { Ad = "ay", Id = "ay", Secili = seciliKey, Ilk = Model.IlkAy, Son = Model.SonAy, OtomatikGonder = true, Etiket = "Ay" }' />
+            </div>
+            <div class="iht-filtre-bilgi">
+                @if (Model.SeciliAyVeriVar)
+                {
+                    <span class="ym-durum ym-durum-ok">@Ay(Model.SeciliAy) istatistiği girilmiş</span>
+                }
+                else
+                {
+                    <span class="ym-durum ym-durum-bekliyor">@Ay(Model.SeciliAy) için istatistik henüz girilmemiş — çalışılan 0 görünür</span>
+                }
+                @if (Model.ToplamAy.HasValue)
+                {
+                    <span class="ym-soluk">İhalenin @Model.GecenAy. ayı (toplam @Model.ToplamAy ay)</span>
+                }
+                else
+                {
+                    <span class="ym-soluk">İhalenin @Model.GecenAy. ayı</span>
+                }
+            </div>
+        </div>
+    </form>
+
+    <div class="ym-izgara ym-izgara-4 iht-kpiler">
+        <div class="ym-kart ym-kpi">
+            <div class="ym-kpi-ad">Kalan test sayısı</div>
+            <div class="ym-kpi-deger @(Model.ToplamKalan < 0 ? "iht-eksi" : "")">@A(Model.ToplamKalan)</div>
+            <div class="ym-kpi-alt">ihale @A(Model.ToplamIhaleTest) · çalışılan @A(Model.ToplamKumulatif)</div>
+        </div>
+        <div class="ym-kart ym-kpi">
+            <div class="ym-kpi-ad">Kalan toplam puan</div>
+            <div class="ym-kpi-deger @(Model.ToplamKalanPuan < 0 ? "iht-eksi" : "")">@P(Model.ToplamKalanPuan)</div>
+            <div class="ym-kpi-alt">ihale toplam puanı @P(Model.ToplamIhalePuan) · @Yuzde(kalanOran) kaldı</div>
+        </div>
+        <div class="ym-kart ym-kpi">
+            <div class="ym-kpi-ad">Gerçekleşme</div>
+            <div class="ym-kpi-deger">@Yuzde(Model.GerceklesmeOrani)</div>
+            <div class="iht-cubuk iht-cubuk-kpi" title="Kullanılan puan @Yuzde(Model.GerceklesmeOrani)@(Model.SureOrani.HasValue ? " · geçen süre " + Yuzde(Model.SureOrani.Value) : "")">
+                <div class="iht-cubuk-dolu @(Model.GerceklesmeOrani > 1 ? "iht-cubuk-asim" : "")" style="width:@((oran * 100m).ToString("0.#", inv))%"></div>
+                @if (Model.SureOrani.HasValue)
+                {
+                    <div class="iht-cubuk-sure" style="left:@((Model.SureOrani.Value * 100m).ToString("0.#", inv))%"></div>
+                }
+            </div>
+            <div class="ym-kpi-alt">
+                @if (Model.SureOrani.HasValue) { <span>geçen süre @Yuzde(Model.SureOrani.Value) (@Model.GecenAy / @Model.ToplamAy ay)</span> }
+                else { <span>kullanılan puan / ihale puanı</span> }
+            </div>
+        </div>
+        <div class="ym-kart ym-kpi">
+            <div class="ym-kpi-ad">@Ay(Model.SeciliAy) çalışılan</div>
+            <div class="ym-kpi-deger">@A(Model.ToplamCalisilan)</div>
+            <div class="ym-kpi-alt">@P(Model.ToplamCalisilanSut) puan · güncel SUT farkı <b class="@(Model.ToplamSutFarki >= 0 ? "ym-azalis" : "ym-artis")">@Isaretli(Model.ToplamSutFarki)</b></div>
+        </div>
+    </div>
+
+    @if (dikkat > 0 || Model.GuncelSutEksik > 0)
+    {
+        <div class="ym-bildirim ym-bildirim-uyari iht-uyari-serit">
+            <i class="fe fe-alert-triangle"></i>
+            <div>
+                @if (Model.Asilan > 0) { <button type="button" class="iht-link-btn" data-iht-filtre-sec="asildi"><b>@Model.Asilan kalemde</b> çalışılan ihale miktarını geçti.</button> }
+                @if (Model.Tukenecek > 0) { <button type="button" class="iht-link-btn" data-iht-filtre-sec="tukenecek"><b>@Model.Tukenecek kalem</b> son 3 ayın hızıyla ihale bitmeden tükenecek.</button> }
+                @if (Model.Eslesmeyen > 0) { <button type="button" class="iht-link-btn" data-iht-filtre-sec="eslesmedi"><b>@Model.Eslesmeyen kaleme</b> sistem testi bağlı değil; çalışılan düşmüyor.</button> <a href="@Url.Action("Duzenle", new { id = Model.HastaneIhaleID })">Bağla</a> }
+                @if (Model.GuncelSutEksik > 0) { <span><b>@Model.GuncelSutEksik kalemde</b> @Model.GuncelSutYili güncel SUT puanı tanımlı değil; ihale puanı kullanıldı.</span> }
+            </div>
+        </div>
+    }
+
+    <div class="ym-kart iht-bolum">
+        <div class="ym-kart-baslik">
+            <h2>@Ay(Model.SeciliAy) · kalem bazında</h2>
+            <span class="ym-cip">@Model.Satirlar.Count kalem</span>
+        </div>
+        <div class="ym-arac">
+            <div class="ym-ara">
+                <i class="fe fe-search"></i>
+                <input type="search" class="ym-girdi" placeholder="Test adı veya SUT kodu…" data-iht-ara="#takipTablo" autocomplete="off" />
+            </div>
+            <select class="ym-girdi" data-iht-filtre="#takipTablo" aria-label="Göster">
+                <option value="">Tüm kalemler</option>
+                <option value="ihalede">İhalede miktarı olanlar</option>
+                <option value="calisilan">Bu ay çalışılanlar</option>
+                <option value="uyarili">Dikkat gerekenler</option>
+                <option value="asildi">Aşılanlar</option>
+                <option value="tukenecek">Erken bitecekler</option>
+                <option value="eslesmedi">Test bağlı olmayanlar</option>
+            </select>
+        </div>
+        <div class="ym-tablo-kap">
+            <table class="ym-tablo iht-tablo iht-takip-tablo" id="takipTablo">
+                <thead>
+                    <tr>
+                        <th class="iht-no">#</th>
+                        <th class="iht-test-th">Test <span class="iht-th-alt">SUT kodu</span></th>
+                        <th class="ym-sayi-h iht-giris-th">İhale test sayısı</th>
+                        <th class="ym-sayi-h iht-giris-th">Çalışılan test <span class="iht-th-alt">ihale başından</span></th>
+                        <th class="ym-sayi-h iht-kilitli-th">SUT puanı <span class="iht-th-alt">ihale · güncel</span></th>
+                        <th class="ym-sayi-h">Çalışılan toplam SUT</th>
+                        <th class="ym-sayi-h">Çalışılan güncel SUT <span class="iht-th-alt">fark</span></th>
+                        <th class="ym-sayi-h iht-vurgu-th">Kalan test</th>
+                        <th class="ym-sayi-h">İhale toplam puan</th>
+                        <th class="ym-sayi-h iht-vurgu-th">Kalan toplam puan</th>
+                        <th>Durum</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in Model.Satirlar)
+                    {
+                        var d = Durum(s);
+                        <tr data-ara="@s.SutKodu.ToLower(tr) @s.TestAdi.ToLower(tr)" data-filtre="@Filtre(s)" class="@(s.Durum == IhaleKalemDurum.Asildi ? "iht-satir-tehlike" : s.Durum == IhaleKalemDurum.BitistenOnceTukenir ? "iht-satir-uyari" : "")">
+                            <td class="iht-no">@s.Sira</td>
+                            <td class="iht-test" title="@(s.BagliTestler.Count > 0 ? "Bağlı test: " + string.Join(", ", s.BagliTestler) : "Sistem testi bağlı değil")">
+                                <div>@s.TestAdi</div>
+                                <span class="ym-kod">@s.SutKodu</span>
+                                @if (s.BagliTestler.Count > 1) { <span class="ym-soluk iht-kucuk"> · @s.BagliTestler.Count test</span> }
+                            </td>
+                            <td class="ym-sayi-h">@A(s.IhaleTestSayisi)</td>
+                            <td class="ym-sayi-h">
+                                @if (s.Calisilan > 0) { <b>@A(s.Calisilan)</b> } else { <span class="ym-soluk">0</span> }
+                                <div class="ym-soluk iht-kucuk" title="İhale başından bu aya kadar toplam çalışılan">@A(s.Kumulatif)</div>
+                            </td>
+                            <td class="ym-sayi-h">
+                                <div>@P(s.IhaleSutPuani)</div>
+                                @if (s.Durum == IhaleKalemDurum.Eslesmedi) { <div class="ym-soluk iht-kucuk">—</div> }
+                                else if (!s.GuncelSutTanimli) { <div class="iht-kucuk iht-uyari-yazi" title="SUT puan tablosunda bu test için puan yok; ihale puanı kullanıldı">güncel tanımsız</div> }
+                                else
+                                {
+                                    <div class="ym-soluk iht-kucuk" title="@(s.GuncelSutKaynakYil.HasValue && s.GuncelSutKaynakYil.Value != Model.GuncelSutYili ? Model.GuncelSutYili + " puanı girilmemiş; " + s.GuncelSutKaynakYil + " puanı kullanıldı" : Model.GuncelSutYili + " SUT puanı")">
+                                        @P(s.GuncelSutPuani)@(s.GuncelSutKaynakYil.HasValue && s.GuncelSutKaynakYil.Value != Model.GuncelSutYili ? " (" + s.GuncelSutKaynakYil + ")" : "")
+                                    </div>
+                                }
+                            </td>
+                            <td class="ym-sayi-h">@P(s.CalisilanToplamSut)</td>
+                            <td class="ym-sayi-h">
+                                <div>@P(s.CalisilanGuncelSut)</div>
+                                <div class="iht-kucuk @(s.SutFarki > 0 ? "ym-azalis" : s.SutFarki < 0 ? "ym-artis" : "ym-soluk")">@Isaretli(s.SutFarki)</div>
+                            </td>
+                            <td class="ym-sayi-h iht-vurgu-td">
+                                <b class="@(s.Kalan < 0 ? "iht-eksi" : "")">@A(s.Kalan)</b>
+                                @if (s.IhaleTestSayisi > 0)
+                                {
+                                    <div class="iht-mini-cubuk" title="@Yuzde(s.KullanimOrani) kullanıldı"><div style="width:@((Math.Min(1m, s.KullanimOrani) * 100m).ToString("0.#", inv))%" class="@(s.KullanimOrani > 1 ? "iht-cubuk-asim" : s.KullanimOrani >= 0.9m ? "iht-cubuk-uyari" : "")"></div></div>
+                                }
+                            </td>
+                            <td class="ym-sayi-h">@P(s.IhaleToplamPuan)</td>
+                            <td class="ym-sayi-h iht-vurgu-td"><b class="@(s.KalanPuan < 0 ? "iht-eksi" : "")">@P(s.KalanPuan)</b></td>
+                            <td class="iht-durum-td">
+                                @if (d.Metin != "") { <span class="iht-cip @d.Sinif">@d.Metin</span> }
+                                @if (s.TukenmeAy.HasValue && s.Kalan > 0)
+                                {
+                                    <div class="ym-soluk iht-kucuk" title="Son veri aylarının ortalaması: ayda @s.AylikOrtalama?.ToString("N0", tr) test">≈ @StokSure.Metin(s.TukenmeAy) yeter</div>
+                                }
+                                else if (d.Metin == "" && s.IhaleTestSayisi > 0 && s.Kalan > 0)
+                                {
+                                    <span class="ym-soluk iht-kucuk">kullanım yok</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr class="iht-toplam">
+                        <td></td>
+                        <td>TOPLAM</td>
+                        <td class="ym-sayi-h">@A(Model.ToplamIhaleTest)</td>
+                        <td class="ym-sayi-h">@A(Model.ToplamCalisilan)<div class="iht-kucuk ym-soluk">@A(Model.ToplamKumulatif)</div></td>
+                        <td></td>
+                        <td class="ym-sayi-h">@P(Model.ToplamCalisilanSut)</td>
+                        <td class="ym-sayi-h">@P(Model.ToplamCalisilanGuncelSut)<div class="iht-kucuk">@Isaretli(Model.ToplamSutFarki)</div></td>
+                        <td class="ym-sayi-h">@A(Model.ToplamKalan)</td>
+                        <td class="ym-sayi-h">@P(Model.ToplamIhalePuan)</td>
+                        <td class="ym-sayi-h">@P(Model.ToplamKalanPuan)</td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            </table>
+            <div class="ym-bos" data-iht-bos hidden>Bu süzgeçle kalem yok.</div>
+        </div>
+    </div>
+
+    <div class="ym-kart iht-bolum">
+        <div class="ym-kart-baslik">
+            <h2>Aylara göre</h2>
+            <span class="ym-soluk iht-kucuk">İhale başından @Ay(Model.SeciliAy) sonuna kadar · satıra tıklayınca o ay açılır</span>
+        </div>
+        <div class="ym-tablo-kap">
+            <table class="ym-tablo iht-tablo iht-ay-tablo">
+                <thead>
+                    <tr>
+                        <th>Ay</th>
+                        <th class="ym-sayi-h">Çalışılan test</th>
+                        <th class="ym-sayi-h">Çalışılan toplam SUT</th>
+                        <th class="ym-sayi-h">Güncel toplam SUT</th>
+                        <th class="ym-sayi-h">SUT puan farkı</th>
+                        <th class="ym-sayi-h">Ay sonu kalan test</th>
+                        <th class="ym-sayi-h">Ay sonu kalan puan</th>
+                        <th style="min-width:150px">Gerçekleşme</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in Model.Aylar.AsEnumerable().Reverse())
+                    {
+                        var url = Url.Action("Detay", new { id = Model.HastaneIhaleID, ay = AySecici.Anahtar(a.Ay) });
+                        var secili = a.Ay == Model.SeciliAy;
+                        <tr class="iht-satir-link iht-ay-satir @(secili ? "iht-secili" : "")" data-href="@url">
+                            <td>
+                                <a href="@url">@Ay(a.Ay)</a>
+                                @if (!a.VeriVar) { <span class="ym-soluk iht-kucuk"> · istatistik yok</span> }
+                            </td>
+                            <td class="ym-sayi-h">@A(a.Calisilan)</td>
+                            <td class="ym-sayi-h">@P(a.CalisilanSut)</td>
+                            <td class="ym-sayi-h">@P(a.CalisilanGuncelSut)</td>
+                            <td class="ym-sayi-h @(a.SutFarki > 0 ? "ym-azalis" : a.SutFarki < 0 ? "ym-artis" : "ym-soluk")">@Isaretli(a.SutFarki)</td>
+                            <td class="ym-sayi-h"><b class="@(a.KalanTest < 0 ? "iht-eksi" : "")">@A(a.KalanTest)</b></td>
+                            <td class="ym-sayi-h"><b class="@(a.KalanPuan < 0 ? "iht-eksi" : "")">@P(a.KalanPuan)</b></td>
+                            <td>
+                                <div class="iht-satir-cubuk">
+                                    <div class="iht-mini-cubuk"><div style="width:@((Math.Min(1m, Math.Max(0m, a.GerceklesmeOrani)) * 100m).ToString("0.#", inv))%" class="@(a.GerceklesmeOrani > 1 ? "iht-cubuk-asim" : "")"></div></div>
+                                    <span>@Yuzde(a.GerceklesmeOrani)</span>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="iht-not">
+        <i class="fe fe-info"></i>
+        <div>
+            <b>Hesap:</b> Çalışılan test, istatistik girişindeki aylık test sayılarından kaleme bağlı testlere göre alınır (lojistiğin kullandığı aynı veri; burada yalnızca okunur).
+            Kalan test = ihale test sayısı − ihale başından bu aya kadar çalışılan. Kalan toplam puan = kalan test × ihale SUT puanı.
+            Güncel SUT puanı seçili ayın yılına ait SUT puanıdır.
+            @if (!string.IsNullOrWhiteSpace(Model.Aciklama)) { <div style="margin-top:.4rem"><b>Not:</b> @Model.Aciklama</div> }
+        </div>
+    </div>
+</div>
