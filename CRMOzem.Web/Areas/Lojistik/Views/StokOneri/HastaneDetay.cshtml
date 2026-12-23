@@ -373,19 +373,14 @@
                     }
                     else
                     {
-                        <text>stok kayıt farkından hesaplanıyor</text>
+                        <text>kalan hesaplanamıyor</text>
                     }
                 </div>
             </div>
             <div>
-                <div class="et">Kullanım Verisi</div>
+                <div class="et">İstatistik</div>
                 <div class="dg">@(Model.KullanimSonAy.HasValue ? Model.KullanimSonAy.Value.ToString("MMMM yyyy", tr) : "Yok")</div>
-                <div class="alt">son 12 ayda @Model.RaporlananAySayisi ay raporlandı</div>
-            </div>
-            <div>
-                <div class="et">Gönderim Kaydı</div>
-                <div class="dg">@(Model.GonderimSonAy.HasValue ? Model.GonderimSonAy.Value.ToString("MMMM yyyy", tr) : "Yok")</div>
-                <div class="alt">girilen son ay</div>
+                <div class="alt">girilen son ay · son 12 ayda @Model.RaporlananAySayisi ay</div>
             </div>
             <div>
                 <div class="et">Kurallar</div>
@@ -431,9 +426,11 @@
                 <table class="kt-table" id="urunTablo" data-sayfala="25">
                     <thead>
                         <tr>
-                            <th>Ürün</th>
-                            <th class="text-right">Bugünkü Stok</th>
-                            <th class="text-right">Aylık Tüketim</th>
+                            <th>Test</th>
+                            <th class="text-right">Sayılan</th>
+                            <th class="text-right">Kullanılan</th>
+                            <th class="text-right">Kalan</th>
+                            <th class="text-right">Aylık Kullanım</th>
                             <th>Ne Kadar Yeter <span style="font-weight:400; text-transform:none; letter-spacing:0;">(çizgi = hedef)</span></th>
                             <th class="text-right">Önerilen Sipariş</th>
                             <th>Durum</th>
@@ -479,27 +476,40 @@
                                 </td>
 
                                 <td class="text-right" style="white-space:nowrap;">
+                                    @if (stokBiliniyor)
+                                    {
+                                        <div style="font-weight:600;">@s.SonSayimTestCount.ToString("N0", tr)</div>
+                                        <div class="so-kucuk">@(s.SonSayimTarihi?.ToString("dd.MM.yyyy"))</div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">sayım yok</span>
+                                    }
+                                </td>
+
+                                <td class="text-right" style="white-space:nowrap;">
+                                    @if (stokBiliniyor)
+                                    {
+                                        <div style="font-weight:600;">@s.SayimdanSonraKullanim.ToString("N0", tr)</div>
+                                        <div class="so-kucuk">sayımdan beri</div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+
+                                <td class="text-right" style="white-space:nowrap;">
                                     @if (s.KayitTutarsiz)
                                     {
-                                        <span style="color:var(--kt-warn-700); font-size:12.5px;" title="Sayımdan sonra kaydedilen kullanım, sayım + gönderimden fazla — gönderim kaydı eksik olabilir">kayıt tutarsız</span>
+                                        <span style="color:var(--kt-warn-700); font-size:12.5px;" title="Sayımdan sonra kullanılan, sayılandan fazla: arada ürün gelmiş">yeni sayım gerekli</span>
                                     }
                                     else if (stokBiliniyor)
                                     {
                                         <div class="so-buyuk" style="color:@(s.HesapGuncelStok <= 0 ? "var(--kt-neg)" : "var(--kt-ink-900)");">
                                             @Math.Max(0, s.HesapGuncelStok).ToString("N0", tr) <span class="so-birim">test</span>
                                         </div>
-                                        if (s.HesapGuncelStok < 0)
-                                        {
-                                            <div class="so-kucuk" style="color:var(--kt-neg);" title="Raporlanmamış günlerin tahmini tüketimine göre">tahminen tükendi</div>
-                                        }
-                                        else if (s.KutuBirimli && s.StokKutu.HasValue)
-                                        {
-                                            <div class="so-kucuk">≈ @Sayi(s.StokKutu.Value) kutu</div>
-                                        }
-                                        if (s.Yolda > 0)
-                                        {
-                                            <div class="so-kucuk" style="color:var(--kt-primary-700);">+ @s.Yolda.ToString("N0", tr) test yolda</div>
-                                        }
+
                                     }
                                     else
                                     {
@@ -512,12 +522,7 @@
                                     {
                                         <div style="font-weight:600;">@s.OrtalamaAylikKullanim.ToString("N0", tr) <span class="so-birim">test</span></div>
                                         <div class="so-kucuk">
-                                            @(s.TuketimKaynagi switch
-                                            {
-                                                TuketimKaynagi.Kullanim => $"son {s.OrtalamaAySayisi} ay kullanım",
-                                                TuketimKaynagi.Esdeger => "eşdeğer test kullanımı (geçiş)",
-                                                _ => "gönderim ortalaması"
-                                            })
+                                            son @s.OrtalamaAySayisi ay ortalaması
                                         </div>
                                         if (s.TrendYuzde.HasValue && Math.Abs(s.TrendYuzde.Value) >= 15)
                                         {
@@ -579,7 +584,7 @@
             <div class="kt-empty">
                 <i class="fas fa-boxes-stacked"></i>
                 <p>
-                    Bu hastane için ürün verisi yok. Fiziki sayım, gönderim ya da kullanım kaydı girildiğinde
+                    Bu hastane için ürün verisi yok. Fiziki sayım ya da istatistik girildiğinde
                     ürünler burada listelenir.
                 </p>
             </div>

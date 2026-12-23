@@ -1,0 +1,99 @@
+@model CRMOzem.Core.ViewModels.TgOnizlemeVm
+@{
+    ViewData["Title"] = "Gruba alma önizlemesi";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Test Grupları</a>
+            <h1>@(Model.YeniGrup ? "Yeni grup" : "Gruba ürün ekle"): @(string.IsNullOrEmpty(Model.Ad) ? "—" : Model.Ad)</h1>
+            <p>Henüz hiçbir şey değişmedi. Aşağıdakileri kontrol edip <b>Gruba al</b>'a bastığında işlem yapılır.</p>
+        </div>
+    </div>
+
+    @if (Model.Hatalar.Count > 0)
+    {
+        <div class="ym-bildirim ym-bildirim-hata">
+            <i class="fe fe-alert-circle"></i>
+            <div><b>Bu haliyle gruba alınamaz.</b><ul style="margin:.25rem 0 0;padding-left:1.1rem">@foreach (var h in Model.Hatalar) { <li>@h</li> }</ul></div>
+        </div>
+        <a class="ym-btn" asp-action="Index"><i class="fe fe-arrow-left"></i> Geri dön</a>
+    }
+    else
+    {
+        @if (Model.Uyarilar.Count > 0)
+        {
+            <div class="ym-bildirim ym-bildirim-uyari">
+                <i class="fe fe-alert-triangle"></i>
+                <ul style="margin:0;padding-left:1.1rem">@foreach (var u in Model.Uyarilar) { <li>@u</li> }</ul>
+            </div>
+        }
+
+        <div class="ym-izgara ym-izgara-4" style="margin-bottom:1rem">
+            <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Gruba girecek ürün</div><div class="ym-kpi-deger">@Model.Urunler.Count</div></div>
+            <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Taşınacak istatistik</div><div class="ym-kpi-deger">@Model.TasinacakIstatistik</div><div class="ym-kpi-alt">@Model.HastaneSayisi hastane · satır</div></div>
+            <div class="ym-kart ym-kpi @(Model.Cakismalar.Count > 0 ? "ym-uyari-kart" : "")"><div class="ym-kpi-ad">Toplanacak hastane-ay</div><div class="ym-kpi-deger">@Model.Cakismalar.Count</div><div class="ym-kpi-alt">aynı ay birden çok üründe girilmiş</div></div>
+            <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Test seti / aylık hacim</div><div class="ym-kpi-deger">@Model.TasinacakSablon / @Model.TasinacakHacim</div><div class="ym-kpi-alt">satır gruba taşınır</div></div>
+        </div>
+
+        <div class="ym-kart" style="margin-bottom:1rem">
+            <div class="ym-kart-baslik"><h2>Ürünler</h2><span class="ym-soluk tg-kucuk" style="margin-left:auto">Sayım ve sipariş bu ürünlerle gelir, <b>@Model.Ad</b> testine toplanır.</span></div>
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo">
+                    <thead><tr><th>Ürün</th><th>Referans</th><th>Platform</th><th class="ym-sayi-h">Kutu</th><th class="ym-sayi-h">İstatistik satırı</th></tr></thead>
+                    <tbody>
+                        @foreach (var u in Model.Urunler)
+                        {
+                            <tr>
+                                <td>@u.TestName</td>
+                                <td><span class="tg-ref">@u.Referans</span></td>
+                                <td>@(u.Platform ?? "—")</td>
+                                <td class="ym-sayi-h">@(u.KutuBasinaAdet.HasValue ? u.KutuBasinaAdet.Value.ToString("N0", tr) + " test" : "—")</td>
+                                <td class="ym-sayi-h">@u.IstatistikSatir</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        @if (Model.Cakismalar.Count > 0)
+        {
+            <div class="ym-kart" style="margin-bottom:1rem">
+                <div class="ym-kart-baslik"><h2>Toplanacak aylar</h2><span class="ym-cip">@Model.Cakismalar.Count</span><span class="ym-sag ym-soluk tg-kucuk">Aynı hastane-ay birden çok ürüne girilmiş; gruba alınınca toplamı yazılır.</span></div>
+                <div class="ym-tablo-kap" style="max-height:420px;overflow:auto">
+                    <table class="ym-tablo">
+                        <thead><tr><th>Hastane</th><th>Ay</th><th>Girilen kayıtlar</th><th class="ym-sayi-h">Grupta</th></tr></thead>
+                        <tbody>
+                            @foreach (var c in Model.Cakismalar.Take(300))
+                            {
+                                <tr>
+                                    <td>@c.HastaneAdi</td>
+                                    <td class="tg-nowrap">@c.Ay.ToString("MMMM yyyy", tr)</td>
+                                    <td class="tg-kucuk">@string.Join(" + ", c.Parcalar)</td>
+                                    <td class="ym-sayi-h"><b>@c.Toplam.ToString("N0", tr)</b></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+
+        <form method="post" asp-action="GrubaAl" class="ym-kart ym-yapiskan-alt"
+              onsubmit="return confirm('@(Model.TasinacakIstatistik > 0 ? Model.TasinacakIstatistik + " istatistik satırı " + Model.Ad + " testine taşınacak. Bu işlem geri alınamaz. " : "")Devam edilsin mi?');">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="Ad" value="@Model.Ad" />
+            @if (Model.Istek.AnaTestID.HasValue) { <input type="hidden" name="AnaTestID" value="@Model.Istek.AnaTestID" /> }
+            @foreach (var u in Model.Urunler) { <input type="hidden" name="UrunIdler" value="@u.TestID" /> }
+            <span class="ym-soluk tg-kucuk"><i class="fe fe-alert-triangle"></i> İstatistik taşıma geri alınamaz; canlıda önce veritabanı yedeği alın.</span>
+            <div class="ym-sag">
+                <a class="ym-btn ym-btn-sade" asp-action="Index">Vazgeç</a>
+                <button type="submit" class="ym-btn ym-btn-ana"><i class="fe fe-layers"></i> Gruba al</button>
+            </div>
+        </form>
+    }
+</div>

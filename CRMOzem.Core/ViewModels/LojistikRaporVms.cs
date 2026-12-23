@@ -54,8 +54,14 @@ namespace CRMOzem.Core.ViewModels
 
         public int UrunSayisi { get; set; }
 
-        /// <summary>Bugünkü stok — test. Fiziki sayımı olmayan hastanede null.</summary>
+        /// <summary>Kalan (son sayım − sayımdan sonraki kullanım) — test. Fiziki sayımı olmayan hastanede null.</summary>
         public decimal? StokTest { get; set; }
+
+        /// <summary>Son sayımda sayılan — test (sayımlı testlerin toplamı).</summary>
+        public decimal? SayilanTest { get; set; }
+
+        /// <summary>Son sayımdan sonra istatistiğe girilen kullanım — test.</summary>
+        public decimal? SayimdanBeriKullanilan { get; set; }
 
         /// <summary>Stoğu (sayımı) bilinen ürün sayısı.</summary>
         public int SayimliUrun { get; set; }
@@ -145,8 +151,11 @@ namespace CRMOzem.Core.ViewModels
         /// <summary>Kayıtlar tutarsız (sayım + gönderim − kullanım eksi).</summary>
         public bool KayitTutarsiz { get; set; }
 
-        /// <summary>Fiziki sayımı yoksa null.</summary>
+        /// <summary>Kalan; fiziki sayımı yoksa null.</summary>
         public decimal? StokTest { get; set; }
+        public decimal? SayilanTest { get; set; }
+        public decimal? SayimdanBeriKullanilan { get; set; }
+        public DateTime? SonSayimTarihi { get; set; }
         public decimal AylikTest { get; set; }
         public decimal GonderilenTest { get; set; }
         public decimal KullanilanTest { get; set; }

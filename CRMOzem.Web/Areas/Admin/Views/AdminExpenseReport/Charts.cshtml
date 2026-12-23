@@ -1,250 +1,237 @@
 ﻿@model AdminExpenseChartsVm
 @using System.Globalization
-
 @{
-    ViewData["Title"] = "Masraf Grafikleri";
+    ViewData["Title"] = "Masraf Analizi";
     Layout = "~/Views/Shared/_Layout.cshtml";
     var tr = CultureInfo.GetCultureInfo("tr-TR");
+    var inv = CultureInfo.InvariantCulture;
+    var yil = Model.SelectedYear ?? DateTime.Now.Year;
+    string TL(decimal v) => v.ToString("N0", tr) + " ₺";
+    string Kisa(decimal v) => v >= 1_000_000 ? (v / 1_000_000m).ToString("0.#", tr) + " Mn" : v >= 10_000 ? (v / 1000m).ToString("0", tr) + " B" : v.ToString("N0", tr);
+    string Yuzde(double v) => v.ToString("0.##", inv);
+
+    var aylar = Model.AylikTrend;
+    var enBuyukAy = Math.Max(aylar.Select(a => a.Toplam).DefaultIfEmpty(0).Max(), Model.OncekiYilAylik.DefaultIfEmpty(0).Max());
+    if (enBuyukAy <= 0) enBuyukAy = 1;
+    var buAy = yil == DateTime.Today.Year ? DateTime.Today.Month : 13;
+
+    decimal? degisim = Model.OncekiYilAyniDonem > 0 ? Math.Round((Model.YilToplam - Model.OncekiYilAyniDonem) / Model.OncekiYilAyniDonem * 100, 0) : null;
+    var enBuyukKat = Model.KategoriDagilim.Select(c => c.Toplam).DefaultIfEmpty(0).Max();
+    if (enBuyukKat <= 0) enBuyukKat = 1;
+    var enBuyukKisi = Model.KullaniciKarsilastirma.Select(c => c.Toplam).DefaultIfEmpty(0).Max();
+    if (enBuyukKisi <= 0) enBuyukKisi = 1;
+    var enBuyukHucre = Model.KategoriAy.SelectMany(k => k.Aylik).DefaultIfEmpty(0).Max();
+    if (enBuyukHucre <= 0) enBuyukHucre = 1;
+    var seciliKat = Model.KategoriSecenekleri.FirstOrDefault(k => k.Value == Model.SelectedKategoriId?.ToString())?.Text;
+    var kalemOrt = Model.KalemSayisi > 0 ? Model.YilToplam / Model.KalemSayisi : 0;
 }
 
-<link rel="stylesheet" href="~/css/admin-dashboard.css" asp-append-version="true" />
-<link rel="stylesheet" href="~/css/admin-expense.css" asp-append-version="true" />
-
-<div class="ad-wrapper">
-
-    <div class="ad-greeting" style="display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
-        <div style="flex:1;">
-            <h1>📊 Masraf Analizi</h1>
-            <p>@Model.SelectedYear yılı — kullanıcı, kategori ve trend analizi</p>
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Masraf raporları</a>
+            <h1>Masraf analizi · @yil</h1>
+            <p>@(Model.KartFiltresi ? "Kartlı kullanıcıların" : "Bütün kullanıcıların") masrafları@(seciliKat != null ? " · " + seciliKat.Replace(" (tümü)", "") : "").</p>
         </div>
-        <a href="@Url.Action("Index")" class="btn-detail-back">
-            <i class="fe fe-arrow-left"></i> Listeye Dön
-        </a>
-    </div>
-
-    <!-- Filtre -->
-    <div class="glass-card no-hover mb-4">
-        <form method="get" asp-action="Charts" class="row g-2 align-items-end">
-            <div class="col-12 col-md-5">
-                <label class="filter-label">Kullanıcı</label>
-                <select name="userId" class="form-select form-select-sm" onchange="this.form.submit()">
-                    <option value="">Tüm Kullanıcılar</option>
-                    @foreach (var u in Model.Users)
-                    {
-                        <option value="@u.Value" selected="@(u.Value == Model.SelectedUserId)">@u.Text</option>
-                    }
-                </select>
-            </div>
-            <div class="col-12 col-md-3">
-                <label class="filter-label">Yıl</label>
-                <select name="year" class="form-select form-select-sm" onchange="this.form.submit()">
-                    @foreach (var y in Model.AvailableYears)
-                    {
-                        <option value="@y" selected="@(y == Model.SelectedYear)">@y</option>
-                    }
-                    @if (!Model.AvailableYears.Contains(DateTime.Now.Year))
-                    {
-                        <option value="@DateTime.Now.Year" selected="@(Model.SelectedYear == DateTime.Now.Year)">@DateTime.Now.Year</option>
-                    }
-                </select>
-            </div>
-            <div class="col-12 col-md-4 d-grid">
-                <button class="btn btn-sm btn-primary" type="submit" style="background: var(--grad-primary); border:0;">
-                    <i class="fe fe-refresh-cw"></i> Yenile
-                </button>
-            </div>
+        <form method="get" class="ym-ust-sag mg-filtre">
+            <select name="year" class="ym-girdi" onchange="this.form.submit()" aria-label="Yıl">
+                @foreach (var y in Model.AvailableYears) { <option value="@y" selected="@(y == yil)">@y</option> }
+            </select>
+            <select name="userId" class="ym-girdi" onchange="this.form.submit()" aria-label="Kişi">
+                <option value="">@(Model.KartFiltresi ? "Tüm kartlı personel" : "Tüm personel")</option>
+                @foreach (var u in Model.Users) { <option value="@u.Value" selected="@(u.Value == Model.SelectedUserId)">@u.Text</option> }
+            </select>
+            <select name="kategoriId" class="ym-girdi" onchange="this.form.submit()" aria-label="Kategori" asp-items="Model.KategoriSecenekleri">
+                <option value="">Tüm kategoriler</option>
+            </select>
         </form>
     </div>
 
-    <!-- KPI -->
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-md-6">
-            <div class="kpi-card kpi-primary">
-                <div class="kpi-icon">💰</div>
-                <div class="kpi-label">@Model.SelectedYear Toplam</div>
-                <div class="kpi-value">@Model.YilToplam.ToString("N0", tr) ₺</div>
-            </div>
-        </div>
-        <div class="col-6 col-md-6">
-            <div class="kpi-card kpi-info">
-                <div class="kpi-icon">📅</div>
-                <div class="kpi-label">Aylık Ortalama</div>
-                <div class="kpi-value">@Model.AylikOrtalama.ToString("N0", tr) ₺</div>
-                <div class="kpi-sub">Verili aylar üzerinden</div>
-            </div>
-        </div>
-    </div>
+    @if (Model.SiniflandirilmamisKalem > 0 && Model.SelectedKategoriId != -1)
+    {
+        <div class="ym-bildirim ym-bildirim-bilgi" style="margin-bottom:1rem"><i class="fe fe-tag"></i>
+            <div>Bu dönemde <b>@Model.SiniflandirilmamisKalem.ToString("N0", tr) kalem</b> henüz sınıflandırılmadı; grafiklerde "Sınıflandırılmamış" olarak görünür. <a asp-action="Siniflandir">Sınıflandır →</a></div></div>
+    }
 
-    <!-- Aylık Trend -->
-    <div class="glass-card no-hover mb-4">
-        <div class="section-title">
-            <h5>📈 Aylık Trend (@Model.SelectedYear)</h5>
-        </div>
-        <div id="trendChart" style="min-height: 320px;"></div>
-    </div>
-
-    <!-- Kullanıcı Karşılaştırması + Kategori Dağılımı -->
-    <div class="row g-3 mb-4">
-        <div class="col-12 col-xl-7">
-            <div class="glass-card no-hover">
-                <div class="section-title">
-                    <h5>👥 Kullanıcı Karşılaştırması</h5>
-                    <span class="badge-soft">Top 10</span>
-                </div>
-                <div id="userBarChart" style="min-height: 350px;"></div>
-            </div>
-        </div>
-        <div class="col-12 col-xl-5">
-            <div class="glass-card no-hover">
-                <div class="section-title">
-                    <h5>🥧 Kategori Dağılımı</h5>
-                </div>
-                <div id="categoryDonut" style="min-height: 350px;"></div>
-            </div>
-        </div>
-    </div>
-
-    <!-- En Yüksek 10 Harcama -->
-    <div class="glass-card no-hover">
-        <div class="section-title">
-            <h5>🏆 En Yüksek 10 Harcama</h5>
-        </div>
-
-        @if (Model.EnYuksek10.Any())
-        {
-            <div class="row g-2">
-                @{
-                    int rank = 1;
-                }
-                @foreach (var e in Model.EnYuksek10)
+    <div class="ym-izgara ym-izgara-4" style="margin-bottom:1rem">
+        <div class="ym-kart ym-kpi">
+            <div class="ym-kpi-ad">@yil toplamı</div>
+            <div class="ym-kpi-deger">@TL(Model.YilToplam)</div>
+            <div class="ym-kpi-alt">
+                @if (degisim is decimal d)
                 {
-                    string rankClass = rank switch
-                    {
-                        1 => "r1",
-                        2 => "r2",
-                        3 => "r3",
-                        _ => "r-default"
-                    };
-                    <div class="col-12 col-md-6 col-xl-4">
-                        <a href="@Url.Action("Details", new { id = e.ReportId })" class="top-expense-item" style="text-decoration:none;">
-                            <div class="top-expense-rank @rankClass">@rank</div>
-                            <div class="top-expense-content">
-                                <div class="desc">@e.Aciklama</div>
-                                <div class="meta">@e.FullName · @e.Kategori · @e.Tarih.ToString("dd.MM.yyyy")</div>
-                            </div>
-                            <div class="top-expense-amount">@e.Tutar.ToString("N0", tr) ₺</div>
-                        </a>
-                    </div>
-                    rank++;
+                    <span class="@(d > 0 ? "mg-artis" : "mg-azalis")">@(d > 0 ? "▲" : "▼") %@Math.Abs(d)</span>
+                    <span> geçen yılın aynı dönemine göre</span>
                 }
+                else { <span>geçen yılla karşılaştırma yok</span> }
             </div>
+        </div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Aylık ortalama</div><div class="ym-kpi-deger">@TL(Model.AylikOrtalama)</div><div class="ym-kpi-alt">masraf girilen aylar üzerinden</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Masraf kalemi</div><div class="ym-kpi-deger">@Model.KalemSayisi.ToString("N0", tr)</div><div class="ym-kpi-alt">kalem başına ort. @TL(kalemOrt)</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Kişi</div><div class="ym-kpi-deger">@Model.KisiSayisi</div><div class="ym-kpi-alt">@(Model.KartFiltresi ? "kartlı, masraf giren" : "masraf giren")</div></div>
+    </div>
+
+    @* ── Aylık toplam ── *@
+    <div class="ym-kart" style="margin-bottom:1rem">
+        <div class="ym-kart-baslik">
+            <h2>Aylık masraf</h2>
+            <div class="mg-lejant" style="margin-left:auto">
+                <span><i class="mg-l-bu"></i> @yil</span>
+                <span><i class="mg-l-gecen"></i> @(yil - 1)</span>
+            </div>
+        </div>
+        <div class="mg-aylik" role="img" aria-label="@yil yılı aylık masraf toplamları">
+            @for (var i = 0; i < 12; i++)
+            {
+                var a = aylar[i];
+                var once = Model.OncekiYilAylik[i];
+                var h = (double)(a.Toplam / enBuyukAy * 100);
+                var ho = (double)(once / enBuyukAy * 100);
+                var ileride = a.Month > buAy;
+                var ipucu = $"{a.Label} {yil}: {TL(a.Toplam)}" + (once > 0 ? $" · {yil - 1}: {TL(once)}" : "");
+                <div class="mg-ay @(ileride ? "mg-ileride" : "")" tabindex="0" data-ipucu="@ipucu" aria-label="@ipucu">
+                    <div class="mg-ay-alan">
+                        <div class="mg-cubuk" style="height:@Yuzde(h)%"></div>
+                        @if (a.Toplam > 0) { <span class="mg-ay-deger" style="bottom:calc(@Yuzde(h)% + 4px)">@Kisa(a.Toplam)</span> }
+                        @if (once > 0) { <div class="mg-gecen" style="bottom:@Yuzde(ho)%"></div> }
+                    </div>
+                    <span class="mg-ay-ad">@a.Label</span>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="mg-izgara">
+        @* ── Kategoriler ── *@
+        <div class="ym-kart">
+            <div class="ym-kart-baslik"><h2>Kategoriler</h2><span class="ym-soluk tg-kucuk" style="margin-left:auto">tıklayınca o kategoriye süzülür</span></div>
+            @if (Model.KategoriDagilim.Count == 0)
+            {
+                <div class="ym-bos">Bu dönemde masraf yok.</div>
+            }
+            else
+            {
+                <div class="mg-liste">
+                    @foreach (var c in Model.KategoriDagilim)
+                    {
+                        var w = (double)(c.Toplam / enBuyukKat * 100);
+                        var link = Url.Action("Charts", new { year = yil, userId = Model.SelectedUserId, kategoriId = c.KategoriId ?? -1 });
+                        <a class="mg-satir @(c.KategoriId == null ? "mg-sinifsiz" : "")" href="@link" data-ipucu="@c.Kategori: @TL(c.Toplam) · @c.IslemSayisi kalem">
+                            <span class="mg-ad">@c.Kategori</span>
+                            <span class="mg-bar"><span style="width:@Yuzde(Math.Max(w, 1))%"></span></span>
+                            <span class="mg-tutar">@TL(c.Toplam)</span>
+                            <span class="mg-pay">%@c.Yuzde.ToString("0", tr)</span>
+                        </a>
+                        @foreach (var a in c.Altlar)
+                        {
+                            var wa = (double)(a.Toplam / enBuyukKat * 100);
+                            <a class="mg-satir mg-alt" href="@Url.Action("Charts", new { year = yil, userId = Model.SelectedUserId, kategoriId = a.KategoriId })" data-ipucu="@c.Kategori › @a.Kategori: @TL(a.Toplam) · @a.IslemSayisi kalem">
+                                <span class="mg-ad"><span class="tl-dal">↳</span> @a.Kategori</span>
+                                <span class="mg-bar"><span style="width:@Yuzde(Math.Max(wa, 1))%"></span></span>
+                                <span class="mg-tutar">@TL(a.Toplam)</span>
+                                <span class="mg-pay">%@a.Yuzde.ToString("0", tr)</span>
+                            </a>
+                        }
+                    }
+                </div>
+            }
+        </div>
+
+        @* ── Kişiler ── *@
+        <div class="ym-kart">
+            <div class="ym-kart-baslik"><h2>Kişiler</h2><span class="ym-cip">@Model.KullaniciKarsilastirma.Count</span><span class="ym-soluk tg-kucuk" style="margin-left:auto">tıklayınca kişiye süzülür</span></div>
+            @if (Model.KullaniciKarsilastirma.Count == 0)
+            {
+                <div class="ym-bos">Bu dönemde masraf yok.</div>
+            }
+            else
+            {
+                <div class="mg-liste">
+                    @foreach (var u in Model.KullaniciKarsilastirma)
+                    {
+                        var w = (double)(u.Toplam / enBuyukKisi * 100);
+                        <a class="mg-satir mg-kisi" href="@Url.Action("Charts", new { year = yil, userId = u.UserId, kategoriId = Model.SelectedKategoriId })"
+                           data-ipucu="@u.FullName: @TL(u.Toplam) · @u.IslemSayisi kalem · en çok @u.BaskinKategori">
+                            <span class="mg-ad">@u.FullName<span class="tg-kucuk ym-soluk mg-baskin">en çok: @u.BaskinKategori</span></span>
+                            <span class="mg-bar"><span style="width:@Yuzde(Math.Max(w, 1))%"></span></span>
+                            <span class="mg-tutar">@TL(u.Toplam)</span>
+                        </a>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    @* ── Kategori × ay ── *@
+    @if (Model.KategoriAy.Count > 0)
+    {
+        <div class="ym-kart" style="margin-bottom:1rem">
+            <div class="ym-kart-baslik"><h2>Kategori × ay</h2><span class="ym-soluk tg-kucuk" style="margin-left:auto">hücre rengi tutarla koyulaşır</span></div>
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo kr-tablo mg-matris">
+                    <thead>
+                        <tr>
+                            <th class="kr-ad">Kategori</th>
+                            @foreach (var a in aylar) { <th class="ym-sayi-h">@a.Label</th> }
+                            <th class="ym-sayi-h kr-toplam">Toplam</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var k in Model.KategoriAy)
+                        {
+                            <tr>
+                                <td class="kr-ad">@k.Kategori</td>
+                                @for (var i = 0; i < 12; i++)
+                                {
+                                    var v = k.Aylik[i];
+                                    var yog = (double)(v / enBuyukHucre) * 0.32;
+                                    <td class="ym-sayi-h kr-hucre @(v == 0 ? "kr-bos" : "")" style="--kr-yogun:@yog.ToString("0.###", inv)" title="@k.Kategori · @aylar[i].Label: @TL(v)">@(v == 0 ? "·" : Kisa(v))</td>
+                                }
+                                <td class="ym-sayi-h kr-toplam">@TL(k.Toplam)</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th class="kr-ad">Toplam</th>
+                            @foreach (var a in aylar) { <th class="ym-sayi-h">@(a.Toplam == 0 ? "·" : Kisa(a.Toplam))</th> }
+                            <th class="ym-sayi-h kr-toplam">@TL(Model.YilToplam)</th>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    }
+
+    @* ── En yüksek 10 ── *@
+    <div class="ym-kart">
+        <div class="ym-kart-baslik"><h2>En yüksek 10 masraf</h2></div>
+        @if (Model.EnYuksek10.Count == 0)
+        {
+            <div class="ym-bos">Bu dönemde masraf yok.</div>
         }
         else
         {
-            <div class="empty-state">
-                <div class="icon">📭</div>
-                <div>Bu dönem için harcama yok.</div>
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo">
+                    <thead><tr><th style="width:36px">#</th><th>Tarih</th><th>Kişi</th><th>Kategori</th><th>Açıklama</th><th class="ym-sayi-h">Tutar</th></tr></thead>
+                    <tbody>
+                        @{ var sira = 0; }
+                        @foreach (var e in Model.EnYuksek10)
+                        {
+                            sira++;
+                            <tr class="hts-tik" onclick="location.href='@Url.Action("Details", new { id = e.ReportId })'">
+                                <td class="ym-soluk">@sira</td>
+                                <td class="tg-nowrap tg-kucuk">@e.Tarih.ToString("dd.MM.yyyy")</td>
+                                <td>@e.FullName</td>
+                                <td><span class="ym-cip">@e.Kategori</span></td>
+                                <td><a asp-action="Details" asp-route-id="@e.ReportId" style="color:inherit">@e.Aciklama</a></td>
+                                <td class="ym-sayi-h tg-nowrap"><b>@e.Tutar.ToString("N2", tr) ₺</b></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
             </div>
         }
     </div>
-
 </div>
-
-@section Scripts {
-    <script>
-        (function () {
-            const trend = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
-                            Model.AylikTrend.Select(t => new { lbl = t.Label, val = t.Toplam })));
-
-            new ApexCharts(document.querySelector('#trendChart'), {
-                chart: { type: 'area', height: 320, toolbar: { show: false }, fontFamily: 'inherit' },
-                series: [{ name: 'Toplam Masraf', data: trend.map(x => x.val) }],
-                colors: ['#667eea'],
-                fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.5, opacityTo: 0.05 } },
-                stroke: { curve: 'smooth', width: 3 },
-                dataLabels: { enabled: false },
-                xaxis: { categories: trend.map(x => x.lbl) },
-                yaxis: {
-                    labels: {
-                        formatter: v => new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0, notation: 'compact' }).format(v) + ' ₺'
-                    }
-                },
-                grid: { borderColor: 'rgba(0,0,0,0.06)', strokeDashArray: 4 },
-                tooltip: { y: { formatter: v => new Intl.NumberFormat('tr-TR').format(v) + ' ₺' } },
-                markers: { size: 4, hover: { size: 7 } }
-            }).render();
-
-            // Kullanıcı bar
-            const users = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
-                            Model.KullaniciKarsilastirma.Select(u => new { name = u.FullName, val = u.Toplam, cnt = u.IslemSayisi })));
-
-            if (users.length > 0) {
-                new ApexCharts(document.querySelector('#userBarChart'), {
-                    chart: { type: 'bar', height: 350, toolbar: { show: false }, fontFamily: 'inherit' },
-                    series: [{ name: 'Toplam', data: users.map(x => x.val) }],
-                    plotOptions: {
-                        bar: { horizontal: true, borderRadius: 8, barHeight: '70%', distributed: true }
-                    },
-                    colors: ['#667eea', '#764ba2', '#f093fb', '#f5576c', '#4facfe',
-                             '#00f2fe', '#11998e', '#38ef7d', '#fa709a', '#fee140'],
-                    dataLabels: {
-                        enabled: true, offsetX: -8, style: { fontSize: '11px', fontWeight: 600, colors: ['#1a202c'] },
-                        formatter: v => new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 }).format(v) + ' ₺'
-                    },
-                    xaxis: { categories: users.map(x => x.name) },
-                    legend: { show: false },
-                    tooltip: {
-                        y: {
-                            formatter: (v, opts) => {
-                                const cnt = users[opts.dataPointIndex].cnt;
-                                return new Intl.NumberFormat('tr-TR').format(v) + ' ₺ (' + cnt + ' işlem)';
-                            }
-                        }
-                    }
-                }).render();
-            } else {
-                document.querySelector('#userBarChart').innerHTML =
-                    '<div class="empty-state" style="padding-top:80px;"><div class="icon">👥</div><div>Veri yok</div></div>';
-            }
-
-            // Kategori donut
-            const cats = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
-                            Model.KategoriDagilim.Select(c => new { name = c.Kategori, val = c.Toplam })));
-
-            if (cats.length > 0) {
-                new ApexCharts(document.querySelector('#categoryDonut'), {
-                    chart: { type: 'donut', height: 350, fontFamily: 'inherit' },
-                    series: cats.map(x => x.val),
-                    labels: cats.map(x => x.name),
-                    colors: ['#667eea', '#764ba2', '#f093fb', '#f5576c', '#4facfe',
-                             '#00f2fe', '#11998e', '#38ef7d', '#fa709a', '#fee140'],
-                    legend: { position: 'bottom', fontSize: '11px' },
-                    dataLabels: { enabled: false },
-                    plotOptions: {
-                        pie: {
-                            donut: {
-                                size: '65%',
-                                labels: {
-                                    show: true,
-                                    value: {
-                                        fontSize: '14px', fontWeight: 700,
-                                        formatter: v => new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 }).format(v) + ' ₺'
-                                    },
-                                    total: {
-                                        show: true, label: 'Toplam', fontSize: '11px',
-                                        formatter: w => new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 })
-                                            .format(w.globals.seriesTotals.reduce((a, b) => a + b, 0)) + ' ₺'
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    tooltip: { y: { formatter: v => new Intl.NumberFormat('tr-TR').format(v) + ' ₺' } }
-                }).render();
-            } else {
-                document.querySelector('#categoryDonut').innerHTML =
-                    '<div class="empty-state" style="padding-top:80px;"><div class="icon">🥧</div><div>Veri yok</div></div>';
-            }
-        })();
-    </script>
-}

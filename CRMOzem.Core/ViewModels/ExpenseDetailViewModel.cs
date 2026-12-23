@@ -13,8 +13,10 @@ namespace CRMOzem.Core.ViewModels
         public int Id { get; set; }
         public int ReportId { get; set; }
 
-        [Required(ErrorMessage = "Kategori zorunludur.")]
-        public string Category { get; set; }
+        public string? Category { get; set; }
+
+        /// <summary>Seçilen masraf kategorisi.</summary>
+        public int? KategoriId { get; set; }
 
         [Required(ErrorMessage = "Açıklama zorunludur.")]
         public string Description { get; set; }

@@ -1,0 +1,133 @@
+@model List<CRMOzem.Core.ViewModels.MkKategoriVm>
+@using CRMOzem.Core.ViewModels
+@{
+    ViewData["Title"] = "Masraf Kategorileri";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    var toplamKullanim = Model.Sum(k => k.KullanimSayisi);
+}
+
+@functions {
+    async Task Satir(MkKategoriVm k, bool alt, bool ilk, bool son)
+    {
+        var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+        <div class="mk-satir @(alt ? "mk-alt" : "mk-ana") @(k.Aktif ? "" : "mk-pasif")">
+            <div class="mk-ad">
+                @if (alt) { <span class="tl-dal" aria-hidden="true">↳</span> }
+                <b>@k.Ad</b>
+                @if (!k.Aktif) { <span class="ym-durum ym-durum-pasif">pasif</span> }
+                @if (!string.IsNullOrWhiteSpace(k.Aciklama)) { <div class="tg-kucuk ym-soluk">@k.Aciklama</div> }
+            </div>
+            <div class="mk-kullanim tg-kucuk">
+                @if (k.KullanimSayisi > 0) { <span><b>@k.KullanimSayisi.ToString("N0", tr)</b> kalem · @k.KullanimTutari.ToString("N0", tr) ₺</span> }
+                else { <span class="ym-soluk">kullanılmadı</span> }
+            </div>
+            <div class="mk-islem">
+                <form method="post" asp-action="KategoriTasi" class="hb-satir-form">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@k.Id" />
+                    <button type="submit" name="yon" value="-1" class="ym-ikon-btn" title="Yukarı" disabled="@ilk"><i class="fe fe-arrow-up"></i></button>
+                    <button type="submit" name="yon" value="1" class="ym-ikon-btn" title="Aşağı" disabled="@son"><i class="fe fe-arrow-down"></i></button>
+                </form>
+                <button type="button" class="ym-ikon-btn" title="Düzenle" data-duzenle="@k.Id"><i class="fe fe-edit-2"></i></button>
+                @if (!alt)
+                {
+                    <button type="button" class="ym-ikon-btn" title="Alt kategori ekle" data-alt-ekle="@k.Id" data-ad="@k.Ad"><i class="fe fe-corner-down-right"></i></button>
+                }
+                <form method="post" asp-action="KategoriSil" class="hb-satir-form" onsubmit="return confirm('@k.Ad kategorisi silinsin mi?');">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@k.Id" />
+                    <button type="submit" class="ym-ikon-btn" title="Sil"><i class="fe fe-trash-2"></i></button>
+                </form>
+            </div>
+        </div>
+        <form method="post" asp-action="KategoriKaydet" class="mk-duzenle" id="duzenle-@k.Id" hidden>
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="Id" value="@k.Id" />
+            <input type="hidden" name="UstKategoriId" value="@k.UstKategoriId" />
+            <label class="kr-alan"><span>Ad</span><input name="Ad" value="@k.Ad" class="ym-girdi" maxlength="100" required /></label>
+            <label class="kr-alan mk-ipucu"><span>Girişte görünen ipucu</span><input name="Aciklama" value="@k.Aciklama" class="ym-girdi" maxlength="250" /></label>
+            <label class="hl-anahtar-satir"><span class="hts-anahtar"><input type="checkbox" name="Aktif" value="true" checked="@k.Aktif" /><span></span></span> Aktif</label>
+            <input type="hidden" name="Aktif" value="false" />
+            <button type="submit" class="ym-btn ym-btn-ana ym-btn-kucuk"><i class="fe fe-check"></i> Kaydet</button>
+            <button type="button" class="ym-btn ym-btn-sade ym-btn-kucuk" data-vazgec>Vazgeç</button>
+        </form>
+    }
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Masraf raporları</a>
+            <h1>Masraf Kategorileri</h1>
+            <p>Personel masraf girerken yalnızca bu listeden seçer. Alt kategorisi olan bir kategoride (ör. Yemek) alt kategori seçilir.</p>
+        </div>
+        <div class="ym-ust-sag">
+            <a class="ym-btn" asp-action="Siniflandir"><i class="fe fe-shuffle"></i> Eski kayıtları sınıflandır</a>
+        </div>
+    </div>
+
+    <div class="mk-izgara">
+        <div class="ym-kart">
+            <div class="ym-kart-baslik"><h2>Kategoriler</h2><span class="ym-cip">@Model.Count</span><span class="ym-soluk tg-kucuk" style="margin-left:auto">@toplamKullanim.ToString("N0", tr) kalem sınıflandırılmış</span></div>
+            @for (var i = 0; i < Model.Count; i++)
+            {
+                var k = Model[i];
+                <div class="mk-blok">
+                    @{ await Satir(k, false, i == 0, i == Model.Count - 1); }
+                    @for (var j = 0; j < k.Altlar.Count; j++)
+                    {
+                        await Satir(k.Altlar[j], true, j == 0, j == k.Altlar.Count - 1);
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="ym-kart ym-kart-ic mk-yeni" id="yeni-kart">
+            <h2 class="mk-yeni-baslik" id="yeni-baslik">Yeni kategori</h2>
+            <form method="post" asp-action="KategoriKaydet">
+                @Html.AntiForgeryToken()
+                <label class="kr-alan"><span>Seviye</span>
+                    <select name="UstKategoriId" id="yeni-ust" class="ym-girdi">
+                        <option value="">Ana kategori</option>
+                        @foreach (var k in Model) { <option value="@k.Id">@k.Ad altına</option> }
+                    </select>
+                </label>
+                <label class="kr-alan"><span>Ad *</span><input name="Ad" id="yeni-ad" class="ym-girdi" maxlength="100" required placeholder="ör. Kargo" /></label>
+                <label class="kr-alan"><span>Girişte görünen ipucu</span><input name="Aciklama" class="ym-girdi" maxlength="250" placeholder="ör. Yurtiçi, Aras, otobüs kargo" /></label>
+                <input type="hidden" name="Aktif" value="true" />
+                <button type="submit" class="ym-btn ym-btn-ana"><i class="fe fe-plus"></i> Ekle</button>
+            </form>
+            <div class="ym-soluk tg-kucuk" style="margin-top:1rem; line-height:1.5">
+                • Kullanılmış bir kategori silinmez; <b>pasife alın</b>: eski kayıtlar korunur, yeni girişte görünmez.<br />
+                • Ad değişince geçmiş masraflardaki görünen ad da güncellenir.<br />
+                • Altı olmayan bir kategoriye alt eklerseniz, ona daha önce girilmiş masraflar ana kategoride kalır.
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            document.querySelectorAll('[data-duzenle]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    document.querySelectorAll('.mk-duzenle').forEach(function (f) { f.hidden = true; });
+                    var f = document.getElementById('duzenle-' + b.dataset.duzenle);
+                    f.hidden = false; f.querySelector('input[name=Ad]').focus();
+                });
+            });
+            document.querySelectorAll('[data-vazgec]').forEach(function (b) {
+                b.addEventListener('click', function () { b.closest('form').hidden = true; });
+            });
+            document.querySelectorAll('[data-alt-ekle]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    document.getElementById('yeni-ust').value = b.dataset.altEkle;
+                    document.getElementById('yeni-baslik').textContent = b.dataset.ad + ' altına yeni kategori';
+                    var ad = document.getElementById('yeni-ad'); ad.focus();
+                    document.getElementById('yeni-kart').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                });
+            });
+        })();
+    </script>
+}

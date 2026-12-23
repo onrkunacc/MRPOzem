@@ -1,0 +1,230 @@
+﻿@model CRMOzem.Core.ViewModels.MsSayfaVm
+@using CRMOzem.Core.ViewModels
+@{
+    ViewData["Title"] = "Eski Masrafları Sınıflandır";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    int G(string k) => Model.GuvenSayilari.TryGetValue(k, out var n) ? n : 0;
+    string GuvenAd(string g) => g switch { "yuksek" => "Yüksek", "orta" => "Orta", _ => "Düşük" };
+    const int SatirSiniri = 150;
+    var bitti = Model.Siniflandirilmamis == 0;
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Masraf raporları</a>
+            <h1>Eski masrafları sınıflandır</h1>
+            <p>Serbest yazılmış eski kategoriler, açıklamayla birlikte okunup standart kategorilere önerildi. Kontrol edin, gerekirse değiştirin, <b>uygulayın</b>. Eski yazım her kalemde saklanır.</p>
+        </div>
+        <div class="ym-ust-sag">
+            <a class="ym-btn ym-btn-sade" asp-action="Kategoriler"><i class="fe fe-tag"></i> Kategoriler</a>
+        </div>
+    </div>
+
+    <div class="ym-izgara ym-izgara-4" style="margin-bottom:1rem">
+        <div class="ym-kart ym-kpi @(bitti ? "" : "ym-uyari-kart")">
+            <div class="ym-kpi-ad">Sınıflandırılmamış</div>
+            <div class="ym-kpi-deger">@Model.Siniflandirilmamis.ToString("N0", tr)</div>
+            <div class="ym-kpi-alt">@Model.ToplamKalem.ToString("N0", tr) kalemden · @Model.SiniflandirilmamisTutar.ToString("N0", tr) ₺</div>
+            @{ var oran = Model.ToplamKalem == 0 ? 100 : (int)Math.Round((Model.ToplamKalem - Model.Siniflandirilmamis) * 100.0 / Model.ToplamKalem); }
+            <div class="ym-ilerleme"><div style="width:@oran%"></div></div>
+        </div>
+        <a class="ym-kart ym-kpi ms-kpi @(Model.Guven == "yuksek" ? "ms-secili" : "")" asp-route-guven="yuksek" asp-route-ara="@Model.Ara">
+            <div class="ym-kpi-ad"><span class="ms-guven ms-yuksek">Yüksek</span> güven</div><div class="ym-kpi-deger">@G("yuksek").ToString("N0", tr)</div><div class="ym-kpi-alt">kategori adı açık</div></a>
+        <a class="ym-kart ym-kpi ms-kpi @(Model.Guven == "orta" ? "ms-secili" : "")" asp-route-guven="orta" asp-route-ara="@Model.Ara">
+            <div class="ym-kpi-ad"><span class="ms-guven ms-orta">Orta</span> güven</div><div class="ym-kpi-deger">@G("orta").ToString("N0", tr)</div><div class="ym-kpi-alt">açıklamadan çıkarıldı</div></a>
+        <a class="ym-kart ym-kpi ms-kpi @(Model.Guven == "dusuk" ? "ms-secili" : "")" asp-route-guven="dusuk" asp-route-ara="@Model.Ara">
+            <div class="ym-kpi-ad"><span class="ms-guven ms-dusuk">Düşük</span> güven</div><div class="ym-kpi-deger">@G("dusuk").ToString("N0", tr)</div><div class="ym-kpi-alt">tahmin — kontrol edin</div></a>
+    </div>
+
+    @if (bitti)
+    {
+        <div class="ym-kart"><div class="ym-bos"><i class="fe fe-check-circle"></i><div>Bütün masraf kalemleri sınıflandırılmış.</div></div></div>
+    }
+    else
+    {
+        <form method="get" class="ym-kart ym-arac" style="margin-bottom:1rem">
+            <div class="ym-ara">
+                <i class="fe fe-search"></i>
+                <input type="search" name="ara" value="@Model.Ara" class="ym-girdi" placeholder="Eski kategori, açıklama ya da hedef kategori…" aria-label="Ara" />
+            </div>
+            <input type="hidden" name="guven" value="@Model.Guven" />
+            <button type="submit" class="ym-btn ym-btn-kucuk">Ara</button>
+            @if (Model.Guven != null || Model.Ara != null) { <a class="ym-btn ym-btn-sade ym-btn-kucuk" asp-action="Siniflandir">Süzgeci temizle</a> }
+            <span class="ym-soluk tg-kucuk" style="margin-left:auto"><b>@Model.Gruplar.Count</b> grup · @Model.Gosterilen.ToString("N0", tr) kalem gösteriliyor</span>
+        </form>
+
+        <form method="post" asp-action="SiniflandirUygula" class="ym-kart" id="ms-form">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="guven" value="@Model.Guven" />
+            <input type="hidden" name="ara" value="@Model.Ara" />
+            <div id="ms-istisnalar"></div>
+
+            <div class="ym-arac sp-arac">
+                <label class="tg-hepsi"><input type="checkbox" id="ms-hepsi" /> Tümünü seç</label>
+                <span class="ym-soluk tg-kucuk">Yüksek ve orta güvenli gruplar seçili gelir; düşük güvenlileri kontrol edip işaretleyin.</span>
+                <span class="ym-cip tg-cip-uyari" id="ms-istisna-rozet" hidden><span>0</span> tek kalem değişikliği</span>
+                <button type="submit" class="ym-btn ym-btn-ana ym-btn-kucuk sp-kaydet" id="ms-uygula"><i class="fe fe-check"></i> <span>Seçilenleri uygula (<span id="ms-sayac">0</span> kalem)</span></button>
+            </div>
+
+            <div class="ms-liste">
+                <div class="ms-satir ms-baslik" aria-hidden="true">
+                    <span></span><span>Eski kategori</span><span></span><span>Yeni kategori</span><span class="tg-sag">Kalem</span><span class="tg-sag">Tutar</span><span>Güven</span><span></span>
+                </div>
+                @for (var i = 0; i < Model.Gruplar.Count; i++)
+                {
+                    var g = Model.Gruplar[i];
+                    var secili = g.HedefId.HasValue && g.Guven != "dusuk";
+                    <div class="ms-grup" data-adet="@g.Adet">
+                        <div class="ms-satir">
+                            <input type="checkbox" class="ms-sec" name="Gruplar[@i].Secili" value="true" checked="@secili" aria-label="@g.EskiKategori grubunu uygula" />
+                            <input type="hidden" name="Gruplar[@i].Idler" value="@string.Join(",", g.Satirlar.Select(s => s.Id))" />
+                            <span class="ms-eski">
+                                <b>@g.EskiKategori</b>
+                                @if (g.Yazimlar.Count > 1) { <span class="ym-soluk tg-kucuk" title="@string.Join(", ", g.Yazimlar)">+@(g.Yazimlar.Count - 1) yazım</span> }
+                            </span>
+                            <i class="fe fe-arrow-right ym-soluk"></i>
+                            <select name="Gruplar[@i].KategoriId" class="ym-girdi ms-hedef" aria-label="@g.EskiKategori için yeni kategori">
+                                <option value="">— seçin —</option>
+                                @foreach (var grp in Model.Secenekler.GroupBy(s => s.UstAd))
+                                {
+                                    if (grp.Key != null)
+                                    {
+                                        <optgroup label="@grp.Key">
+                                            @foreach (var s in grp) { <option value="@s.Id" selected="@(s.Id == g.HedefId)">@s.TamAd</option> }
+                                        </optgroup>
+                                    }
+                                    else
+                                    {
+                                        foreach (var s in grp) { <option value="@s.Id" selected="@(s.Id == g.HedefId)">@s.Ad</option> }
+                                    }
+                                }
+                            </select>
+                            <span class="tg-sag"><b>@g.Adet.ToString("N0", tr)</b></span>
+                            <span class="tg-sag tg-kucuk">@g.Toplam.ToString("N0", tr) ₺</span>
+                            <span><span class="ms-guven ms-@g.Guven" title="@g.Neden">@GuvenAd(g.Guven)</span></span>
+                            <button type="button" class="ym-btn ym-btn-sade ym-btn-kucuk ms-ac" aria-expanded="false">Kalemler <i class="fe fe-chevron-down"></i></button>
+                        </div>
+                        <div class="ms-kalemler" hidden>
+                            <div class="tg-kucuk ym-soluk ms-kalem-not">Gerekçe: @g.Neden. Bir kalem farklı kategoriye gidecekse yanındaki listeden seçin; o kalem grup seçili olmasa da uygulanır.</div>
+                            <table class="ym-tablo ms-kalem-tablo">
+                                <tbody>
+                                    @foreach (var s in g.Satirlar.Take(SatirSiniri))
+                                    {
+                                        <tr>
+                                            <td class="tg-nowrap tg-kucuk">@s.Tarih.ToString("dd.MM.yyyy")</td>
+                                            <td class="tg-kucuk">@s.Kullanici</td>
+                                            <td>@s.Aciklama</td>
+                                            <td class="ym-sayi-h tg-nowrap">@s.Tutar.ToString("N2", tr) ₺</td>
+                                            <td class="ms-istisna-h"><button type="button" class="ym-btn ym-btn-sade ym-btn-kucuk ms-istisna" data-id="@s.Id">Farklı kategori</button></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                            @if (g.Adet > SatirSiniri)
+                            {
+                                <div class="tg-kucuk ym-soluk ms-kalem-not">İlk @SatirSiniri kalem gösteriliyor; kalan @(g.Adet - SatirSiniri) kalem grubun kategorisini alır.</div>
+                            }
+                        </div>
+                    </div>
+                }
+                @if (Model.Gruplar.Count == 0)
+                {
+                    <div class="ym-bos">Bu süzgeçle kalem yok.</div>
+                }
+            </div>
+        </form>
+
+        <template id="ms-sablon">
+            <select class="ym-girdi ms-istisna-sec" aria-label="Bu kalemin kategorisi">
+                <option value="">— grubun kategorisi —</option>
+                @foreach (var grp in Model.Secenekler.GroupBy(s => s.UstAd))
+                {
+                    if (grp.Key != null)
+                    {
+                        <optgroup label="@grp.Key">@foreach (var s in grp) { <option value="@s.Id">@s.Ad</option> }</optgroup>
+                    }
+                    else
+                    {
+                        foreach (var s in grp) { <option value="@s.Id">@s.Ad</option> }
+                    }
+                }
+            </select>
+        </template>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var form = document.getElementById('ms-form');
+            if (!form) return;
+            var secler = Array.prototype.slice.call(form.querySelectorAll('.ms-sec'));
+            var hepsi = document.getElementById('ms-hepsi'), sayac = document.getElementById('ms-sayac'),
+                uygula = document.getElementById('ms-uygula'), rozet = document.getElementById('ms-istisna-rozet');
+            var istisnalar = {};
+
+            function guncelle() {
+                var n = 0, secili = 0;
+                secler.forEach(function (c) {
+                    var grup = c.closest('.ms-grup'), hedef = grup.querySelector('.ms-hedef');
+                    grup.classList.toggle('ms-kapali', !c.checked);
+                    if (c.checked && hedef.value) { n += +grup.dataset.adet; secili++; }
+                });
+                var ist = Object.keys(istisnalar).length;
+                sayac.textContent = (n + ist).toLocaleString('tr-TR');
+                uygula.disabled = n + ist === 0;
+                hepsi.checked = secili === secler.length;
+                hepsi.indeterminate = secili > 0 && secili < secler.length;
+                rozet.hidden = ist === 0;
+                rozet.querySelector('span').textContent = ist;
+            }
+            hepsi.addEventListener('change', function () { secler.forEach(function (c) { c.checked = hepsi.checked; }); guncelle(); });
+            secler.forEach(function (c) { c.addEventListener('change', guncelle); });
+            form.querySelectorAll('.ms-hedef').forEach(function (s) {
+                s.addEventListener('change', function () {
+                    var c = s.closest('.ms-grup').querySelector('.ms-sec');
+                    if (s.value) c.checked = true;
+                    guncelle();
+                });
+            });
+            form.querySelectorAll('.ms-ac').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var k = b.closest('.ms-grup').querySelector('.ms-kalemler');
+                    k.hidden = !k.hidden;
+                    b.setAttribute('aria-expanded', k.hidden ? 'false' : 'true');
+                });
+            });
+
+            // Tek kalem istisnası: düğmenin yerine kategori listesi gelir
+            var sablon = document.getElementById('ms-sablon');
+            form.addEventListener('click', function (e) {
+                var b = e.target.closest('.ms-istisna');
+                if (!b) return;
+                var sec = sablon.content.firstElementChild.cloneNode(true);
+                sec.dataset.id = b.dataset.id;
+                b.replaceWith(sec);
+                sec.focus();
+                sec.addEventListener('change', function () {
+                    if (sec.value) istisnalar[sec.dataset.id] = sec.value; else delete istisnalar[sec.dataset.id];
+                    sec.closest('tr').classList.toggle('row-dirty', !!sec.value);
+                    guncelle();
+                });
+            });
+
+            form.addEventListener('submit', function (e) {
+                var kap = document.getElementById('ms-istisnalar'), i = 0;
+                kap.innerHTML = '';
+                Object.keys(istisnalar).forEach(function (id) {
+                    kap.insertAdjacentHTML('beforeend',
+                        '<input type="hidden" name="Istisnalar[' + i + '].Id" value="' + id + '" />' +
+                        '<input type="hidden" name="Istisnalar[' + i + '].KategoriId" value="' + istisnalar[id] + '" />');
+                    i++;
+                });
+                if (!confirm(sayac.textContent + ' masraf kalemi yeni kategorisine taşınacak. Eski yazım her kalemde saklanır. Devam edilsin mi?')) e.preventDefault();
+            });
+            guncelle();
+        })();
+    </script>
+}

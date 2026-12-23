@@ -425,6 +425,9 @@ namespace CRMOzem.DataAccess.Migrations
                     b.Property<DateTimeOffset?>("LockoutEnd")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<bool>("MasrafKartiVar")
+                        .HasColumnType("bit");
+
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
@@ -1127,6 +1130,13 @@ namespace CRMOzem.DataAccess.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("EskiKategori")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int?>("KategoriId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("OverrideCycleMonth")
                         .HasColumnType("int");
 
@@ -1140,6 +1150,8 @@ namespace CRMOzem.DataAccess.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("KategoriId");
 
                     b.HasIndex("ReportId");
 
@@ -2448,6 +2460,41 @@ namespace CRMOzem.DataAccess.Migrations
                     b.ToTable("LeaveTypes", "ozem");
                 });
 
+            modelBuilder.Entity("CRMOzem.Core.Models.MasrafKategori", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Aciklama")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("Ad")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("Aktif")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Sira")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("UstKategoriId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UstKategoriId", "Ad")
+                        .IsUnique()
+                        .HasFilter("[UstKategoriId] IS NOT NULL");
+
+                    b.ToTable("MasrafKategorileri", (string)null);
+                });
+
             modelBuilder.Entity("CRMOzem.Core.Models.MonthlyShipment", b =>
                 {
                     b.Property<int>("Id")
@@ -2851,6 +2898,9 @@ namespace CRMOzem.DataAccess.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("TestID"));
 
+                    b.Property<int?>("AnaTestID")
+                        .HasColumnType("int");
+
                     b.Property<string>("GirisTipi")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -2883,6 +2933,8 @@ namespace CRMOzem.DataAccess.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.HasKey("TestID");
+
+                    b.HasIndex("AnaTestID");
 
                     b.HasIndex("SgkSutKodu");
 
@@ -3534,11 +3586,18 @@ namespace CRMOzem.DataAccess.Migrations
 
             modelBuilder.Entity("CRMOzem.Core.Models.ExpenseDetail", b =>
                 {
+                    b.HasOne("CRMOzem.Core.Models.MasrafKategori", "Kategori")
+                        .WithMany()
+                        .HasForeignKey("KategoriId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CRMOzem.Core.Models.ExpenseReport", "Report")
                         .WithMany("ExpenseDetails")
                         .HasForeignKey("ReportId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Kategori");
 
                     b.Navigation("Report");
                 });
@@ -3837,6 +3896,16 @@ namespace CRMOzem.DataAccess.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("CRMOzem.Core.Models.MasrafKategori", b =>
+                {
+                    b.HasOne("CRMOzem.Core.Models.MasrafKategori", "UstKategori")
+                        .WithMany("AltKategoriler")
+                        .HasForeignKey("UstKategoriId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("UstKategori");
+                });
+
             modelBuilder.Entity("CRMOzem.Core.Models.MonthlyShipment", b =>
                 {
                     b.HasOne("CRMOzem.Core.Models.Hospital", "Hospital")
@@ -3929,6 +3998,16 @@ namespace CRMOzem.DataAccess.Migrations
                     b.Navigation("SiparisTalep");
 
                     b.Navigation("Test");
+                });
+
+            modelBuilder.Entity("CRMOzem.Core.Models.Test", b =>
+                {
+                    b.HasOne("CRMOzem.Core.Models.Test", "AnaTest")
+                        .WithMany("AltUrunler")
+                        .HasForeignKey("AnaTestID")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("AnaTest");
                 });
 
             modelBuilder.Entity("CRMOzem.Core.Models.TestSutPoint", b =>
@@ -4188,6 +4267,11 @@ namespace CRMOzem.DataAccess.Migrations
                     b.Navigation("LeaveRequests");
                 });
 
+            modelBuilder.Entity("CRMOzem.Core.Models.MasrafKategori", b =>
+                {
+                    b.Navigation("AltKategoriler");
+                });
+
             modelBuilder.Entity("CRMOzem.Core.Models.SiparisTalep", b =>
                 {
                     b.Navigation("Kalemler");
@@ -4200,6 +4284,8 @@ namespace CRMOzem.DataAccess.Migrations
 
             modelBuilder.Entity("CRMOzem.Core.Models.Test", b =>
                 {
+                    b.Navigation("AltUrunler");
+
                     b.Navigation("MonthlyVolumes");
 
                     b.Navigation("Shipments");

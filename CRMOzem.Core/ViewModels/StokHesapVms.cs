@@ -166,6 +166,9 @@ namespace CRMOzem.Core.ViewModels
         /// <summary>Onaylanmış ama gönderim kaydına henüz işlenmemiş miktar (test).</summary>
         public int Yolda { get; set; }
 
+        /// <summary>Son sayımdan sonra onaylanan sipariş (test). Kalana eklenmez; yalnızca uyarı.</summary>
+        public int SayimdanSonraOnayli { get; set; }
+
         /// <summary>Henüz karara bağlanmamış taleplerdeki miktar (test).</summary>
         public int BekleyenTalep { get; set; }
 

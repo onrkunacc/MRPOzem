@@ -56,6 +56,17 @@ namespace CRMOzem.Business.Services
                     })
                     .ToListAsync();
 
+                // Girilen istatistik: o ay MonthlyStatistics'te kayıt varsa ay "girildi" sayılır
+                var yilBas = new DateTime(yil, 1, 1);
+                var yilSon = yilBas.AddYears(1);
+                var girilen = (await _db.MonthlyStatistics.AsNoTracking()
+                        .Where(m => m.Month >= yilBas && m.Month < yilSon && hospitalIds.Contains(m.HospitalID))
+                        .GroupBy(m => new { m.HospitalID, m.Month.Month })
+                        .Select(g => new { g.Key.HospitalID, Ay = g.Key.Month, Toplam = g.Sum(x => x.TestCount), Test = g.Select(x => x.TestID).Distinct().Count() })
+                        .ToListAsync())
+                    .ToDictionary(x => (x.HospitalID, x.Ay));
+                var buAy = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+
                 var vm = new HospitalIstatistikDashboardVm
                 {
                     Yil = yil,
@@ -69,9 +80,13 @@ namespace CRMOzem.Business.Services
                         Aylar = selectedMonths.Select(ay =>
                         {
                             var rec = aylikKayitlar.FirstOrDefault(r => r.HospitalID == h.HospitalID && r.Ay == ay);
+                            girilen.TryGetValue((h.HospitalID, ay), out var gir);
                             return new AyDurumVm
                             {
                                 Ay = ay,
+                                Girilen = gir?.Toplam ?? 0,
+                                GirilenTest = gir?.Test ?? 0,
+                                Ileride = new DateTime(yil, ay, 1) >= buAy,
                                 GeldiMi = rec?.GeldiMi ?? false,
                                 Not = rec?.Not,
                                 UpdatedAtText = rec == null ? null : rec.UpdatedAt.ToLocalTime().ToString("g")

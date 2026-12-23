@@ -22,6 +22,9 @@ namespace CRMOzem.Core.Models
         [EnumDataType(typeof(PaymentMethod))]
         public PaymentMethod DefaultPaymentMethod { get; set; }
         public int BillingCutoffDay { get; set; } = 15;
+        /// <summary>Şirket kredi kartı kullanıyor mu? Masraf raporlarında yalnızca kartlı kullanıcılar listelenir.</summary>
+        [Display(Name = "Şirket kartı var")]
+        public bool MasrafKartiVar { get; set; }
 
         // ═══════════════ ÖZLÜK BİLGİLERİ (İK düzenler) ═══════════════
 

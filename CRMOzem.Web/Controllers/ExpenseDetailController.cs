@@ -1,4 +1,5 @@
-﻿using CRMOzem.Core.Models;
+﻿using CRMOzem.Business.Helpers;
+using CRMOzem.Core.Models;
 using CRMOzem.Core.ViewModels;
 using CRMOzem.DataAccess.Context;
 using Microsoft.AspNetCore.Authorization;
@@ -37,13 +38,22 @@ namespace CRMOzem.Web.Controllers
                     return RedirectToAction("ConfirmMismatch");
                 }
 
+                var kategori = await MasrafKategoriDeposu.CozAsync(_context, model.KategoriId)
+                               ?? await MasrafKategoriDeposu.MetindenBulAsync(_context, model.Category);
+                if (kategori == null && string.IsNullOrWhiteSpace(model.Category))
+                {
+                    TempData["Error"] = "Kategori seçin.";
+                    return RedirectToAction("Details", "ExpenseReport", new { id = report.Id });
+                }
+
                 _context.ExpenseDetails.Add(new ExpenseDetail
                 {
                     ReportId = model.ReportId,
                     Date = model.Date,
                     Description = model.Description,
                     Amount = model.Amount,
-                    Category = model.Category,
+                    Category = kategori?.TamAd ?? model.Category!.Trim(),
+                    KategoriId = kategori?.Id,
                     PaymentMethod = model.PaymentMethod
                 });
 

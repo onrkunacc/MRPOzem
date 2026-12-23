@@ -25,10 +25,27 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
                 .AsNoTracking()
                 .Include(h => h.HospitalBirimler)
                     .ThenInclude(hb => hb.Birim)
-                .Include(h => h.TestTemplates)
-                .Include(h => h.MonthlyVolumes)
                 .OrderBy(x => x.HospitalName)
                 .ToListAsync(ct);
+
+            // Aktif test: grup bazında (gruptaki ürüne bağlı eski kayıt grubun sayılır)
+            var aktifTest = (await _context.TestTemplates.AsNoTracking()
+                    .Where(t => t.IsActive)
+                    .Select(t => new { t.HospitalID, Id = t.Test.AnaTestID ?? t.TestID })
+                    .ToListAsync(ct))
+                .GroupBy(x => x.HospitalID)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.Id).Distinct().Count());
+
+            var yilOnce = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-12);
+            var istatistik = await _context.MonthlyStatistics.AsNoTracking()
+                .GroupBy(m => m.HospitalID)
+                .Select(g => new
+                {
+                    g.Key,
+                    Son = g.Max(x => x.Month),
+                    Yil = g.Where(x => x.Month >= yilOnce).Sum(x => (int?)x.TestCount) ?? 0
+                })
+                .ToDictionaryAsync(x => x.Key, ct);
 
             var rows = hospitals.Select(h => new HospitalRowVm
             {
@@ -36,6 +53,9 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
                 HospitalName = h.HospitalName,
                 Address = h.Address,
                 Phone = h.Phone,
+                Aktif = h.Aktif,
+                IhaleTarihi = h.IhaleTarihi,
+                IhaleNumarasi = h.IhaleNumarasi,
                 AktifBirimSayisi = h.HospitalBirimler.Count(x => x.Aktif),
                 ToplamBirimKaydi = h.HospitalBirimler.Count,
                 AktifBirimAdlari = h.HospitalBirimler
@@ -44,10 +64,9 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
                     .Distinct()
                     .OrderBy(x => x)
                     .ToList(),
-                TestTemplateSayisi = h.TestTemplates?.Count ?? 0,
-                SonVeriTarihi = h.MonthlyVolumes?.Any() == true
-                    ? h.MonthlyVolumes.Max(v => (DateTime?)new DateTime(v.Year, v.Month, 1))
-                    : null
+                TestTemplateSayisi = aktifTest.TryGetValue(h.HospitalID, out var n) ? n : 0,
+                SonVeriTarihi = istatistik.TryGetValue(h.HospitalID, out var ist) ? ist.Son : null,
+                Son12AyKullanim = ist?.Yil ?? 0
             }).ToList();
 
             var vm = new HospitalListVm
@@ -76,9 +95,11 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
 
             try
             {
-                _context.Hospitals.Add(new Hospital { HospitalName = model.HospitalName });
+                var hospital = new Hospital { HospitalName = model.HospitalName.Trim() };
+                Uygula(hospital, model.Aktif, model.Address, model.Phone, model.IhaleTarihi, model.IhaleNumarasi);
+                _context.Hospitals.Add(hospital);
                 await _context.SaveChangesAsync(ct);
-                TempData["SuccessMessage"] = "Hastane başarıyla eklendi.";
+                TempData["SuccessMessage"] = "Hastane eklendi.";
                 return RedirectToAction(nameof(Index));
             }
             catch (Exception ex)
@@ -101,7 +122,12 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
             return View(new HospitalEditViewModel
             {
                 HospitalID = hospital.HospitalID,
-                HospitalName = hospital.HospitalName
+                HospitalName = hospital.HospitalName,
+                Aktif = hospital.Aktif,
+                Address = hospital.Address,
+                Phone = hospital.Phone,
+                IhaleTarihi = hospital.IhaleTarihi,
+                IhaleNumarasi = hospital.IhaleNumarasi
             });
         }
 
@@ -120,10 +146,11 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
                     return RedirectToAction(nameof(Index));
                 }
 
-                hospital.HospitalName = model.HospitalName;
+                hospital.HospitalName = model.HospitalName.Trim();
+                Uygula(hospital, model.Aktif, model.Address, model.Phone, model.IhaleTarihi, model.IhaleNumarasi);
                 await _context.SaveChangesAsync(ct);
 
-                TempData["SuccessMessage"] = "Hastane başarıyla güncellendi.";
+                TempData["SuccessMessage"] = "Hastane güncellendi.";
                 return RedirectToAction(nameof(Index));
             }
             catch (Exception ex)
@@ -131,6 +158,16 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
                 ModelState.AddModelError("", $"Hata: {ex.Message}");
                 return View(model);
             }
+        }
+
+        private static void Uygula(Hospital h, bool aktif, string? adres, string? telefon, DateTime? ihaleTarihi, string? ihaleNo)
+        {
+            static string? Bos(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+            h.Aktif = aktif;
+            h.Address = Bos(adres);
+            h.Phone = Bos(telefon);
+            h.IhaleTarihi = ihaleTarihi?.Date;
+            h.IhaleNumarasi = Bos(ihaleNo);
         }
 
         [HttpPost]

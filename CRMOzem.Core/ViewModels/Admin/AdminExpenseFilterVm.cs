@@ -17,6 +17,11 @@ namespace CRMOzem.Core.ViewModels.Admin
         public List<SelectListItem> Users { get; set; } = new();
         public List<int> AvailableYears { get; set; } = new();
         public List<string> AvailableCategories { get; set; } = new();
+        /// <summary>Kategori süzgeci: ana kategoriler ve altları (Group = ana kategori).</summary>
+        public List<SelectListItem> KategoriSecenekleri { get; set; } = new();
+        /// <summary>Kartlı kullanıcı tanımlıysa true: liste yalnızca kartlıları gösterir.</summary>
+        public bool KartFiltresi { get; set; }
+        public int SiniflandirilmamisKalem { get; set; }
     }
 
     public class AdminExpenseFilterVm
@@ -25,6 +30,8 @@ namespace CRMOzem.Core.ViewModels.Admin
         public int? Year { get; set; }
         public int? Month { get; set; }
         public string? Category { get; set; }
+        /// <summary>Masraf kategorisi (ana ya da alt); -1 = sınıflandırılmamış.</summary>
+        public int? KategoriId { get; set; }
         public decimal? MinAmount { get; set; }
         public decimal? MaxAmount { get; set; }
         public string SortColumn { get; set; } = "MonthYear";
@@ -69,6 +76,8 @@ namespace CRMOzem.Core.ViewModels.Admin
         public DateTime MonthYear { get; set; }
         public decimal TotalAmount { get; set; }
         public int IslemSayisi { get; set; }
+        /// <summary>Raporun en büyük kategorisi (ör. "Yemek").</summary>
+        public string? BaskinKategori { get; set; }
 
         // Mini sparkline için son 6 ayın değerleri
         public List<decimal> Sparkline { get; set; } = new();

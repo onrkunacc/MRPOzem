@@ -30,16 +30,21 @@ namespace CRMOzem.Business.Services
                     .FirstOrDefaultAsync(x => x.HospitalID == hospitalId, ct)
                     ?? throw new InvalidOperationException("Hastane bulunamadı.");
 
-                // Şablon: aktif testler
-                var aktifTestler = await _db.TestTemplates.AsNoTracking()
-                    .Include(t => t.Test)
+                // Şablon: aktif testler. Test grubuna bağlı bir ürün şablonda kalmışsa
+                // yerine grubun testi gösterilir (istatistik yalnız gruba girilir, ör. TSH).
+                var sablon = await _db.TestTemplates.AsNoTracking()
                     .Where(t => t.HospitalID == hospitalId && t.IsActive)
+                    .Select(t => t.Test.AnaTestID ?? t.TestID)
+                    .Distinct()
+                    .ToListAsync(ct);
+                var aktifTestler = await _db.Tests.AsNoTracking()
+                    .Where(t => sablon.Contains(t.TestID))
                     .Select(t => new
                     {
                         t.TestID,
-                        t.Test.TestName,
-                        t.Test.SutCode,
-                        t.Test.GirisTipi
+                        t.TestName,
+                        t.SutCode,
+                        t.GirisTipi
                     })
                     .OrderBy(t => t.TestName)
                     .ToListAsync(ct);

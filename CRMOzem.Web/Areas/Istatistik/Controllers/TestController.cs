@@ -72,9 +72,25 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
                         Kategori = t.Kategori,
                         Platform = t.Platform,
                         GirisTipi = t.GirisTipi,
-                        KutuBasinaAdet = t.KutuBasinaAdet
+                        KutuBasinaAdet = t.KutuBasinaAdet,
+                        GrupAdi = t.AnaTest != null ? t.AnaTest.TestName : null,
+                        AltUrunSayisi = t.AltUrunler.Count,
+                        AnaTestID = t.AnaTestID
                     })
                     .ToListAsync(ct);
+
+                var istatistik = await _context.MonthlyStatistics.AsNoTracking()
+                    .GroupBy(m => m.TestID)
+                    .Select(g => new { g.Key, N = g.Count() })
+                    .ToDictionaryAsync(x => x.Key, x => x.N, ct);
+                foreach (var t in tests)
+                {
+                    t.Tur = t.AnaTestID.HasValue ? "urun"
+                          : t.AltUrunSayisi > 0 || t.Kategori == CRMOzem.Business.Services.TestGrupService.AnaKategori ? "grup"
+                          : CRMOzem.Business.Services.TestGrupService.ReaktifMi(t.TestName, t.Kategori) ? "grupsuz"
+                          : "diger";
+                    t.IstatistikSatir = istatistik.TryGetValue(t.TestID, out var n) ? n : 0;
+                }
 
                 ViewBag.Kategoriler = await _context.Tests.AsNoTracking()
                     .Where(t => t.Kategori != null)
@@ -238,6 +254,13 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
                 if (test == null)
                 {
                     TempData["Error"] = "Test bulunamadı.";
+                    return RedirectToAction(nameof(Index));
+                }
+
+                var altUrun = await _context.Tests.CountAsync(t => t.AnaTestID == id, ct);
+                if (altUrun > 0)
+                {
+                    TempData["Error"] = $"Bu test {altUrun} ürünün grubu. Önce Test Grupları ekranından ürünleri gruptan çıkarın.";
                     return RedirectToAction(nameof(Index));
                 }
 

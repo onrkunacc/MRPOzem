@@ -12,5 +12,11 @@ namespace CRMOzem.Core.DTOs.Istatistik
         public bool GeldiMi { get; set; }
         public string? Not { get; set; }
         public string? UpdatedAtText { get; set; } // opsiyonel: UI’da göstermek istersen
+        /// <summary>O ay için girilen istatistik toplamı (MonthlyStatistics); 0 = girilmemiş.</summary>
+        public int Girilen { get; set; }
+        /// <summary>O ay girilen test çeşidi.</summary>
+        public int GirilenTest { get; set; }
+        /// <summary>Ay henüz bitmedi (bu ay ya da sonrası).</summary>
+        public bool Ileride { get; set; }
     }
 }

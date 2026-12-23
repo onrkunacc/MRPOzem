@@ -1,0 +1,151 @@
+@model List<CRMOzem.Core.ViewModels.KartKullaniciVm>
+@{
+    ViewData["Title"] = "Kart Kullanıcıları";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    var kartli = Model.Count(k => k.KartVar);
+    var masrafGirenKartsiz = Model.Count(k => !k.KartVar && k.RaporSayisi > 0);
+    string Ay(DateTime? d) => d.HasValue ? tr.TextInfo.ToTitleCase(d.Value.ToString("MMM yyyy", tr)) : "—";
+}
+
+<div class="ym ym-genis">
+    @Html.AntiForgeryToken()
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Masraf raporları</a>
+            <h1>Kart kullanıcıları</h1>
+            <p>Şirket kartı kullanan personeli işaretleyin. Masraf raporları ve grafiklerde <b>yalnızca kartlı kullanıcılar</b> listelenir. Hesap kesim günü kart ekstresinin kesildiği gündür.</p>
+        </div>
+        <div class="ym-ust-sag">
+            @if (masrafGirenKartsiz > 0)
+            {
+                <form method="post" asp-action="MasrafGirenleriKartliYap" onsubmit="return confirm('Masraf raporu olan @masrafGirenKartsiz kişi kartlı olarak işaretlensin mi?');">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="ym-btn"><i class="fe fe-check-square"></i> Masraf girenleri kartlı yap (@masrafGirenKartsiz)</button>
+                </form>
+            }
+        </div>
+    </div>
+
+    <div class="ym-izgara ym-izgara-4" style="margin-bottom:1rem">
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Kartlı kullanıcı</div><div class="ym-kpi-deger" id="kk-sayi">@kartli</div><div class="ym-kpi-alt">raporlarda listelenen</div></div>
+        <div class="ym-kart ym-kpi @(masrafGirenKartsiz > 0 ? "ym-uyari-kart" : "")"><div class="ym-kpi-ad">Masraf girip kartsız</div><div class="ym-kpi-deger">@masrafGirenKartsiz</div><div class="ym-kpi-alt">raporları listede görünmez</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Son 12 ay (kartlılar)</div><div class="ym-kpi-deger">@Model.Where(k => k.KartVar).Sum(k => k.Son12AyToplam).ToString("N0", tr) ₺</div><div class="ym-kpi-alt">masraf toplamı</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Toplam kullanıcı</div><div class="ym-kpi-deger">@Model.Count</div><div class="ym-kpi-alt">@Model.Count(k => k.AktifCalisan) aktif çalışan</div></div>
+    </div>
+
+    @if (kartli == 0)
+    {
+        <div class="ym-bildirim ym-bildirim-uyari" style="margin-bottom:1rem"><i class="fe fe-info"></i>
+            <div>Henüz kimse kartlı işaretlenmedi; o yüzden raporlar şimdilik <b>herkesi</b> gösteriyor. İlk kişiyi işaretlediğiniz anda raporlar yalnızca kartlıları göstermeye başlar.</div></div>
+    }
+
+    <div class="ym-kart">
+        <div class="ym-arac">
+            <div class="ym-ara">
+                <i class="fe fe-search"></i>
+                <input type="search" id="kk-ara" class="ym-girdi" placeholder="Ad, e-posta ya da departman…" aria-label="Ara" />
+            </div>
+            <div class="ym-segment" role="radiogroup" aria-label="Süzgeç">
+                <label><input type="radio" name="kk-suz" value="" checked /><span>Tümü</span></label>
+                <label><input type="radio" name="kk-suz" value="kart" /><span>Kartlı</span></label>
+                <label><input type="radio" name="kk-suz" value="masraf" /><span>Masraf giren</span></label>
+            </div>
+            <label class="sp-kutu"><input type="checkbox" id="kk-ayrilan" /> İşten ayrılanları göster</label>
+        </div>
+        <div class="ym-tablo-kap">
+            <table class="ym-tablo kk-tablo">
+                <thead>
+                    <tr>
+                        <th style="width:70px">Kart</th>
+                        <th>Kullanıcı</th>
+                        <th>Kart no</th>
+                        <th style="width:150px">Hesap kesim günü</th>
+                        <th class="ym-sayi-h">Rapor</th>
+                        <th>Son masraf</th>
+                        <th class="ym-sayi-h">Son 12 ay</th>
+                        <th style="width:40px"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var k in Model)
+                    {
+                        var ara = (k.FullName + " " + k.Email + " " + k.Departman).ToLower(tr);
+                        <tr data-ara="@ara" data-kart="@(k.KartVar ? "1" : "0")" data-masraf="@(k.RaporSayisi > 0 ? "1" : "0")" data-aktif="@(k.AktifCalisan ? "1" : "0")" data-id="@k.UserId">
+                            <td>
+                                <label class="hts-anahtar" title="Şirket kartı kullanıyor">
+                                    <input type="checkbox" class="kk-kart" checked="@k.KartVar" aria-label="@k.FullName şirket kartı" />
+                                    <span></span>
+                                </label>
+                            </td>
+                            <td>
+                                <div class="hts-ad">@k.FullName</div>
+                                <div class="tg-kucuk ym-soluk">@string.Join(" · ", new[] { k.Departman, k.Email }.Where(x => !string.IsNullOrWhiteSpace(x)))</div>
+                                @if (!k.AktifCalisan) { <span class="ym-durum ym-durum-pasif">işten ayrıldı</span> }
+                            </td>
+                            <td class="tg-kucuk">@(k.KartSon4 != null ? "•••• " + k.KartSon4 : "—")</td>
+                            <td>
+                                <select class="ym-girdi kk-kesim" aria-label="@k.FullName hesap kesim günü">
+                                    @for (var d = 1; d <= 31; d++) { <option value="@d" selected="@(d == k.KesimGunu)">@d</option> }
+                                </select>
+                            </td>
+                            <td class="ym-sayi-h">@(k.RaporSayisi == 0 ? "—" : k.RaporSayisi.ToString())</td>
+                            <td class="tg-kucuk">@Ay(k.SonMasrafAyi)</td>
+                            <td class="ym-sayi-h">@(k.Son12AyToplam == 0 ? "—" : k.Son12AyToplam.ToString("N0", tr) + " ₺")</td>
+                            <td><span class="kk-durum" aria-live="polite"></span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div class="ym-bos kk-bos" hidden>Eşleşen kullanıcı yok.</div>
+        </div>
+        <div class="ym-soluk tg-kucuk" style="padding:.7rem 1.25rem">Değişiklikler anında kaydedilir. Kart numarası kullanıcının profilinden gelir; burada yalnızca son 4 hanesi görünür.</div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+            var url = '@Url.Action("KartAyarla")';
+            var satirlar = Array.prototype.slice.call(document.querySelectorAll('.kk-tablo tbody tr'));
+            var ara = document.getElementById('kk-ara'), ayrilan = document.getElementById('kk-ayrilan'), bos = document.querySelector('.kk-bos');
+
+            function suz() {
+                var q = (ara.value || '').trim().toLocaleLowerCase('tr-TR');
+                var s = document.querySelector('input[name=kk-suz]:checked').value, n = 0;
+                satirlar.forEach(function (tr) {
+                    var g = (!q || tr.dataset.ara.indexOf(q) >= 0) && (!s || tr.dataset[s] === '1')
+                         && (ayrilan.checked || tr.dataset.aktif === '1' || tr.dataset.kart === '1');
+                    tr.hidden = !g; if (g) n++;
+                });
+                bos.hidden = n > 0;
+            }
+            ara.addEventListener('input', suz);
+            ayrilan.addEventListener('change', suz);
+            document.querySelectorAll('input[name=kk-suz]').forEach(function (r) { r.addEventListener('change', suz); });
+
+            async function kaydet(tr) {
+                var durum = tr.querySelector('.kk-durum'), kart = tr.querySelector('.kk-kart'), kesim = tr.querySelector('.kk-kesim');
+                durum.innerHTML = '<i class="fe fe-loader ym-soluk"></i>';
+                var veri = new URLSearchParams({ userId: tr.dataset.id, kartVar: kart.checked ? 'true' : 'false', kesimGunu: kesim.value, __RequestVerificationToken: token });
+                try {
+                    var res = await fetch(url, { method: 'POST', headers: { 'X-Requested-With': 'fetch' }, body: veri });
+                    var j = await res.json();
+                    if (!j.ok) throw new Error(j.message || 'Kaydedilemedi');
+                    tr.dataset.kart = kart.checked ? '1' : '0';
+                    document.getElementById('kk-sayi').textContent = document.querySelectorAll('.kk-kart:checked').length;
+                    durum.innerHTML = '<i class="fe fe-check kk-tamam" title="Kaydedildi"></i>';
+                    setTimeout(function () { durum.innerHTML = ''; }, 1500);
+                } catch (e) {
+                    durum.innerHTML = '<i class="fe fe-alert-triangle kk-hata" title="' + e.message + '"></i>';
+                }
+            }
+            satirlar.forEach(function (tr) {
+                tr.querySelector('.kk-kart').addEventListener('change', function () { kaydet(tr); });
+                tr.querySelector('.kk-kesim').addEventListener('change', function () { kaydet(tr); });
+            });
+            suz();
+        })();
+    </script>
+}

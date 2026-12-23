@@ -12,10 +12,10 @@ using Microsoft.EntityFrameworkCore;
 namespace CRMOzem.Web.Areas.Lojistik.Controllers
 {
     // ═══════════════════════════════════════════════════════════════════
-    //  RAPORLAMA — stok, gönderim ve kullanım yan yana
+    //  RAPORLAMA — sayılan, kullanılan, kalan
     // ═══════════════════════════════════════════════════════════════════
-    //   Index    : hastane hastane — elde ne var, ne gönderdik, ne kullanıldı
-    //   Hastane  : tek hastane — ay ay gönderim/kullanım + ürün listesi
+    //   Index    : hastane hastane — son sayım, sayımdan beri kullanım, kalan
+    //   Hastane  : tek hastane — ay ay kullanım + test listesi
     //   Urun     : tek ürün — hangi hastanede ne kadar var ("nerede ne var")
     //
     //  Stok rakamı Stok Öneri ve Doğrulama ile AYNI hesaptan gelir
@@ -59,17 +59,15 @@ namespace CRMOzem.Web.Areas.Lojistik.Controllers
             using var wb = new XLWorkbook();
             var ws = wb.Worksheets.Add("Hastaneler");
 
-            ws.Cell(1, 1).Value = "Stok – Gönderim – Kullanım Raporu";
+            ws.Cell(1, 1).Value = "Stok Raporu — sayılan, kullanılan, kalan";
             ws.Cell(1, 1).Style.Font.Bold = true;
             ws.Cell(1, 1).Style.Font.FontSize = 14;
-            ws.Cell(2, 1).Value =
-                $"{DateTime.Now:dd.MM.yyyy} · dönem: {vm.DonemBas:MM.yyyy} – {vm.DonemSon:MM.yyyy} (son {vm.DonemAy} ay) · miktarlar test";
+            ws.Cell(2, 1).Value = $"{DateTime.Now:dd.MM.yyyy} · kalan = son sayım − sayımdan sonraki kullanım · miktarlar test";
             ws.Cell(2, 1).Style.Font.FontColor = XLColor.Gray;
 
             var basliklar = new[]
             {
-                "Hastane", "Son Sayım", "Aylık Tüketim", "Ne Kadar Yeter",
-                "Dönemde Gönderilen", "Dönemde Kullanılan", "Fark", "Durum"
+                "Hastane", "Son Sayım", "Sayılan", "Sayımdan Beri Kullanılan", "Kalan", "Aylık Kullanım", "Ne Kadar Yeter", "Kritik Test"
             };
             const int bas = 4;
             for (var i = 0; i < basliklar.Length; i++) ws.Cell(bas, i + 1).Value = basliklar[i];
@@ -84,7 +82,6 @@ namespace CRMOzem.Web.Areas.Lojistik.Controllers
             foreach (var h in vm.Hastaneler)
             {
                 ws.Cell(r, 1).Value = h.HospitalName;
-
                 if (h.SonSayimTarihi.HasValue)
                 {
                     ws.Cell(r, 2).Value = h.SonSayimTarihi.Value;
@@ -92,43 +89,33 @@ namespace CRMOzem.Web.Areas.Lojistik.Controllers
                 }
                 else ws.Cell(r, 2).Value = "sayım yok";
 
-                ws.Cell(r, 3).Value = Math.Round(h.AylikTest, 0);
-                ws.Cell(r, 4).Value = StokSure.Metin(h.StokAy);
-                ws.Cell(r, 5).Value = Math.Round(h.GonderilenTest, 0);
-                ws.Cell(r, 6).Value = Math.Round(h.KullanilanTest, 0);
-                ws.Cell(r, 7).Value = Math.Round(h.FarkTest, 0);
-
-                var d = ws.Cell(r, 8);
-                d.Value = DengeAdi(h.Denge);
-                d.Style.Fill.BackgroundColor = XLColor.FromHtml(h.Denge switch
-                {
-                    DengeDurumu.Dengeli => "#dcfce7",
-                    DengeDurumu.Birikiyor => "#fef9c3",
-                    DengeDurumu.Eriyor => "#ffedd5",
-                    DengeDurumu.KontrolEdilmeli => "#fee2e2",
-                    _ => "#f1f5f9"
-                });
+                if (h.SayilanTest.HasValue) ws.Cell(r, 3).Value = Math.Round(h.SayilanTest.Value, 0);
+                if (h.SayimdanBeriKullanilan.HasValue) ws.Cell(r, 4).Value = Math.Round(h.SayimdanBeriKullanilan.Value, 0);
+                if (h.StokTest.HasValue) ws.Cell(r, 5).Value = Math.Round(h.StokTest.Value, 0);
+                ws.Cell(r, 6).Value = Math.Round(h.AylikTest, 0);
+                ws.Cell(r, 7).Value = StokSure.Metin(h.StokAy);
+                ws.Cell(r, 8).Value = h.KritikUrun;
                 r++;
             }
 
-            // Toplam satırı
             ws.Cell(r, 1).Value = "TOPLAM";
-            ws.Cell(r, 3).Value = Math.Round(vm.ToplamAylik, 0);
-            ws.Cell(r, 5).Value = Math.Round(vm.ToplamGonderilen, 0);
-            ws.Cell(r, 6).Value = Math.Round(vm.ToplamKullanilan, 0);
-            ws.Cell(r, 7).Value = Math.Round(vm.ToplamGonderilen - vm.ToplamKullanilan, 0);
+            ws.Cell(r, 3).Value = Math.Round(vm.Hastaneler.Sum(h => h.SayilanTest ?? 0), 0);
+            ws.Cell(r, 4).Value = Math.Round(vm.Hastaneler.Sum(h => h.SayimdanBeriKullanilan ?? 0), 0);
+            ws.Cell(r, 5).Value = Math.Round(vm.ToplamStok, 0);
+            ws.Cell(r, 6).Value = Math.Round(vm.ToplamAylik, 0);
             ws.Range(r, 1, r, basliklar.Length).Style.Font.Bold = true;
             ws.Range(r, 1, r, basliklar.Length).Style.Border.TopBorder = XLBorderStyleValues.Thin;
 
             ws.Column(1).Width = 46;
-            ws.Columns(2, basliklar.Length).Width = 19;
+            ws.Columns(2, basliklar.Length).Width = 17;
+            ws.Range(bas + 1, 3, r, 6).Style.NumberFormat.Format = "#,##0";
             ws.Range(bas, 2, r, basliklar.Length).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
             ws.SheetView.FreezeRows(bas);
             if (vm.Hastaneler.Count > 0) ws.Range(bas, 1, r - 1, basliklar.Length).SetAutoFilter();
 
             using var ms = new MemoryStream();
             wb.SaveAs(ms);
-            return File(ms.ToArray(), ExcelTipi, $"stok-gonderim-kullanim-{DateTime.Now:yyyyMMdd}.xlsx");
+            return File(ms.ToArray(), ExcelTipi, $"stok-raporu-{DateTime.Now:yyyyMMdd}.xlsx");
         }
 
         // ═══════════════════════════════════════════════════════════
@@ -170,6 +157,9 @@ namespace CRMOzem.Web.Areas.Lojistik.Controllers
                     ReferenceNumber = s.ReferenceNumber,
                     Birim = "test",
                     StokTest = stokVar ? Math.Max(0, s.HesapGuncelStok) : null,
+                    SayilanTest = stokVar ? s.SonSayimTestCount : null,
+                    SayimdanBeriKullanilan = stokVar ? s.SayimdanSonraKullanim : null,
+                    SonSayimTarihi = s.SonSayimTarihi,
                     KayitTutarsiz = s.KayitTutarsiz,
                     AylikTest = s.OrtalamaAylikKullanim,
                     GonderilenTest = gonderimByTest.GetValueOrDefault(tid),
@@ -325,6 +315,8 @@ namespace CRMOzem.Web.Areas.Lojistik.Controllers
                 StokTest = sayimli.Count > 0
                     ? sayimli.Sum(s => (decimal)Math.Max(0, s.HesapGuncelStok))   // kaydı tutarsız (eksi) ürün toplamı düşürmesin
                     : null,
+                SayilanTest = sayimli.Count > 0 ? sayimli.Sum(s => (decimal)s.SonSayimTestCount) : null,
+                SayimdanBeriKullanilan = sayimli.Count > 0 ? sayimli.Sum(s => (decimal)s.SayimdanSonraKullanim) : null,
                 AylikTest = Math.Round(urunler.Sum(s => s.OrtalamaAylikKullanim), 1),
                 SayimliAylikTest = Math.Round(sayimli.Sum(s => s.OrtalamaAylikKullanim), 1),
                 GonderilenTest = Math.Round(hareket.Gonderim
@@ -354,10 +346,12 @@ namespace CRMOzem.Web.Areas.Lojistik.Controllers
         private async Task<Hareketler> HareketYukleAsync(
             IReadOnlyCollection<int> hospitalIds, DateTime bas, DateTime son, CancellationToken ct)
         {
-            var gonderim = await _db.MonthlyShipments.AsNoTracking()
-                .Where(m => hospitalIds.Contains(m.HospitalID) && m.Month >= bas && m.Month < son)
-                .Select(m => new Hareket { HospitalID = m.HospitalID, TestID = m.TestID, Ay = m.Month, Adet = m.SentCount })
-                .ToListAsync(ct);
+            // Gönderim raporlanmaz (sayım − kullanım). Kullanım test grubunun ana testine toplanır.
+            var gonderim = new List<Hareket>();
+            var ana = await _db.Tests.AsNoTracking()
+                .Where(t => t.AnaTestID != null)
+                .Select(t => new { t.TestID, Ana = t.AnaTestID!.Value })
+                .ToDictionaryAsync(t => t.TestID, t => t.Ana, ct);
 
             var kullanim = await _db.MonthlyStatistics.AsNoTracking()
                 .Where(m => hospitalIds.Contains(m.HospitalID) && m.Month >= bas && m.Month < son)
@@ -365,7 +359,11 @@ namespace CRMOzem.Web.Areas.Lojistik.Controllers
                 .ToListAsync(ct);
 
             foreach (var h in gonderim) h.Ay = new DateTime(h.Ay.Year, h.Ay.Month, 1);
-            foreach (var h in kullanim) h.Ay = new DateTime(h.Ay.Year, h.Ay.Month, 1);
+            foreach (var h in kullanim)
+            {
+                h.Ay = new DateTime(h.Ay.Year, h.Ay.Month, 1);
+                if (ana.TryGetValue(h.TestID, out var a)) h.TestID = a;
+            }
 
             return new Hareketler { Gonderim = gonderim, Kullanim = kullanim };
         }

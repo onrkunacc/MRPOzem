@@ -21,5 +21,16 @@ namespace CRMOzem.Core.ViewModels
         public string? Platform { get; set; }
         public TestGirisTipi GirisTipi { get; set; }
         public int? KutuBasinaAdet { get; set; }
+
+        /// <summary>Ürün bir test grubundaysa grubun adı (ör. "TSH").</summary>
+        public string? GrupAdi { get; set; }
+        /// <summary>Bu test bir grupsa altındaki ürün sayısı.</summary>
+        public int AltUrunSayisi { get; set; }
+        /// <summary>Ürün bir test grubundaysa grubun TestID'si.</summary>
+        public int? AnaTestID { get; set; }
+        /// <summary>"grup", "urun" (gruptaki ürün), "grupsuz" (reaktif) ya da "diger" (sarf, kalibratör, kontrol).</summary>
+        public string Tur { get; set; } = "grupsuz";
+        /// <summary>Girilmiş istatistik satırı (gruplarda gruba girilenler).</summary>
+        public int IstatistikSatir { get; set; }
     }
 }

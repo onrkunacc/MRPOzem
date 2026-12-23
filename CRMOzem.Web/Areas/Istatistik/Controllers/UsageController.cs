@@ -170,7 +170,7 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
                     await _context.Hospitals.AsNoTracking().OrderBy(x => x.HospitalName).ToListAsync(ct),
                     "HospitalID", "HospitalName", model.HospitalID);
                 ViewBag.Tests = new SelectList(
-                    await _context.Tests.AsNoTracking().OrderBy(x => x.TestName).ToListAsync(ct),
+                    await _context.Tests.AsNoTracking().Where(x => x.AnaTestID == null).OrderBy(x => x.TestName).ToListAsync(ct),   // gruptaki ürünler değil, testin kendisi
                     "TestID", "TestName", model.TestID);
 
                 return View(model);
@@ -192,7 +192,7 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
                     await _context.Hospitals.AsNoTracking().OrderBy(x => x.HospitalName).ToListAsync(ct),
                     "HospitalID", "HospitalName", model.HospitalID);
                 ViewBag.Tests = new SelectList(
-                    await _context.Tests.AsNoTracking().OrderBy(x => x.TestName).ToListAsync(ct),
+                    await _context.Tests.AsNoTracking().Where(x => x.AnaTestID == null).OrderBy(x => x.TestName).ToListAsync(ct),   // gruptaki ürünler değil, testin kendisi
                     "TestID", "TestName", model.TestID);
                 return View(model);
             }
@@ -223,7 +223,7 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
                     await _context.Hospitals.AsNoTracking().OrderBy(x => x.HospitalName).ToListAsync(ct),
                     "HospitalID", "HospitalName", model.HospitalID);
                 ViewBag.Tests = new SelectList(
-                    await _context.Tests.AsNoTracking().OrderBy(x => x.TestName).ToListAsync(ct),
+                    await _context.Tests.AsNoTracking().Where(x => x.AnaTestID == null).OrderBy(x => x.TestName).ToListAsync(ct),   // gruptaki ürünler değil, testin kendisi
                     "TestID", "TestName", model.TestID);
                 return View(model);
             }

@@ -39,6 +39,12 @@ namespace CRMOzem.Core.Yetki
         /// </summary>
         public bool YalnizSupervizor { get; init; }
 
+        /// <summary>
+        /// Menüde gösterilmez (sayfa ve verisi durur, adresle açılabilir).
+        /// Gönderim ekranları bu şekilde kapatıldı: stok hesabı sayım − kullanım.
+        /// </summary>
+        public bool Gizli { get; init; }
+
         public SayfaBaglantisi? AnaBaglanti => Baglantilar.Count > 0 ? Baglantilar[0] : null;
     }
 
@@ -186,16 +192,22 @@ namespace CRMOzem.Core.Yetki
                 Kapsam = new[] { new SayfaKapsami("Istatistik", "Shipment") },
                 Baglantilar = new[] { new SayfaBaglantisi("Giden Listesi", "Istatistik", "Shipment", "Index"),
                                       new SayfaBaglantisi("Hastane Test Gönder", "Istatistik", "Shipment", "Create") },
-                VarsayilanRoller = R("İstatistik", "Lojistik", "Aplikasyon") },
+                Gizli = true, VarsayilanRoller = R("İstatistik", "Lojistik", "Aplikasyon") },
             new() {
                 Anahtar = "istatistik.gonderimtoplu", Modul = "istatistik", Baslik = "Toplu Test Gönderimi", Ikon = "fe-upload-cloud",
                 Kapsam = new[] { new SayfaKapsami("Istatistik", "ShipmentUpload") },
                 Baglantilar = new[] { new SayfaBaglantisi("Toplu Test Gönder", "Istatistik", "ShipmentUpload", "Index") },
-                VarsayilanRoller = R("İstatistik") },
+                Gizli = true, VarsayilanRoller = R("İstatistik") },
             new() {
                 Anahtar = "istatistik.test", Modul = "istatistik", Baslik = "Testler", Ikon = "fe-droplet",
                 Kapsam = new[] { new SayfaKapsami("Istatistik", "Test") },
                 Baglantilar = new[] { new SayfaBaglantisi("Test Listesi", "Istatistik", "Test", "Index") },
+                VarsayilanRoller = R("İstatistik", "Lojistik") },
+            new() {
+                Anahtar = "istatistik.testgrup", Modul = "istatistik", Baslik = "Test Grupları", Ikon = "fe-layers",
+                Aciklama = "İstatistik testi (ör. TSH) altında ürünler/referanslar: platform ve kutu farkı istatistikte görünmez",
+                Kapsam = new[] { new SayfaKapsami("Istatistik", "TestGrup") },
+                Baglantilar = new[] { new SayfaBaglantisi("Test Grupları", "Istatistik", "TestGrup", "Index") },
                 VarsayilanRoller = R("İstatistik", "Lojistik") },
             new() {
                 Anahtar = "istatistik.hastane", Modul = "istatistik", Baslik = "Hastaneler", Ikon = "fe-plus-square",
@@ -289,7 +301,9 @@ namespace CRMOzem.Core.Yetki
                 Aciklama = "Tüm personelin masraf raporları ve hesap kesim dönemleri",
                 Kapsam = new[] { new SayfaKapsami("Admin", "AdminExpenseReport"), new SayfaKapsami("Admin", "AdminBillingCycle") },
                 Baglantilar = new[] { new SayfaBaglantisi("Masraf Raporları", "Admin", "AdminExpenseReport", "Index"),
-                                      new SayfaBaglantisi("Masraf Grafikleri", "Admin", "AdminExpenseReport", "Charts") },
+                                      new SayfaBaglantisi("Masraf Grafikleri", "Admin", "AdminExpenseReport", "Charts"),
+                                      new SayfaBaglantisi("Masraf Kategorileri", "Admin", "AdminExpenseReport", "Kategoriler"),
+                                      new SayfaBaglantisi("Kart Kullanıcıları", "Admin", "AdminExpenseReport", "Kartlar") },
                 VarsayilanRoller = R("Muhasebe", "Finans") },
 
             // ── Evrak ────────────────────────────────────────────

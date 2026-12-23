@@ -1,5 +1,6 @@
 ﻿using CRMOzem.Business.Interfaces;
 using CRMOzem.DataAccess.Context;
+using CRMOzem.Web.Areas.Istatistik.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
@@ -27,16 +28,116 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
             _env = env;
         }
 
+        /// <summary>
+        /// Sade özet: seçilen ay (varsayılan geçen ay) için toplam kullanım, veri girişi,
+        /// son 12 ay, hastaneler ve en çok kullanılan testler. Sunucuda hesaplanır.
+        /// </summary>
         [HttpGet]
-        public async Task<IActionResult> Index(CancellationToken ct)
+        public async Task<IActionResult> Index(int? hastaneId, string? ay, CancellationToken ct)
         {
-            ViewBag.Hospitals = await _context.Hospitals
-                .AsNoTracking()
+            var bugun = DateTime.Today;
+            var secili = new DateTime(bugun.Year, bugun.Month, 1).AddMonths(-1);
+            if (!string.IsNullOrEmpty(ay) && DateTime.TryParseExact(ay + "-01", "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var a))
+                secili = a;
+
+            var vm = new IstatistikOzet { Ay = secili, HastaneID = hastaneId };
+            var bas12 = secili.AddMonths(-12);       // seçili aydan önceki 12 ay
+            var son = secili.AddMonths(1);
+            var once = secili.AddMonths(-1);
+
+            var hastaneler = await _context.Hospitals.AsNoTracking()
+                .Where(h => h.Aktif)
                 .OrderBy(h => h.HospitalName)
                 .Select(h => new { h.HospitalID, h.HospitalName })
                 .ToListAsync(ct);
+            vm.Hastaneler = hastaneler.Select(h => (h.HospitalID, h.HospitalName)).ToList();
+            vm.HastaneAdi = hastaneler.FirstOrDefault(h => h.HospitalID == hastaneId)?.HospitalName;
 
-            return View();
+            var q = _context.MonthlyStatistics.AsNoTracking().Where(m => m.Month >= bas12 && m.Month < son);
+            if (hastaneId.HasValue) q = q.Where(m => m.HospitalID == hastaneId.Value);
+            var satirlar = await q.Select(m => new { m.HospitalID, m.TestID, TestAdi = m.Test.TestName, m.Month, m.TestCount })
+                                  .ToListAsync(ct);
+            var ilkAy = await _context.MonthlyStatistics.AsNoTracking().Select(m => (DateTime?)m.Month).MinAsync(ct);
+            vm.IlkAy = ilkAy.HasValue ? new DateTime(ilkAy.Value.Year, ilkAy.Value.Month, 1) : secili.AddMonths(-12);
+
+            static DateTime AyBasi(DateTime d) => new(d.Year, d.Month, 1);
+            var buAy = satirlar.Where(m => AyBasi(m.Month) == secili).ToList();
+            var oncekiAy = satirlar.Where(m => AyBasi(m.Month) == once).ToList();
+            var gecmis = satirlar.Where(m => m.Month < secili).ToList();
+
+            int Ort<T>(IEnumerable<T> l, Func<T, DateTime> ayi, Func<T, int> deger)
+            {
+                var aylik = l.GroupBy(x => AyBasi(ayi(x))).Select(g => g.Sum(deger)).ToList();
+                return aylik.Count == 0 ? 0 : (int)Math.Round(aylik.Average());
+            }
+
+            vm.BuAy = buAy.Sum(m => m.TestCount);
+            vm.OncekiAy = oncekiAy.Sum(m => m.TestCount);
+            vm.Ortalama = Ort(gecmis, m => m.Month, m => m.TestCount);
+            vm.TestSayisi = buAy.Select(m => m.TestID).Distinct().Count();
+
+            // Son 12 ay (seçili ay dahil)
+            for (var d = secili.AddMonths(-11); d <= secili; d = d.AddMonths(1))
+            {
+                var l = satirlar.Where(m => AyBasi(m.Month) == d).ToList();
+                vm.Aylar.Add(new OzetAy { Ay = d, Toplam = l.Sum(m => m.TestCount), HastaneSayisi = l.Select(m => m.HospitalID).Distinct().Count() });
+            }
+
+            // Veri girişi: test seti olan aktif hastanelerden o ay istatistik bekleniyor
+            var setliHastaneler = await _context.TestTemplates.AsNoTracking()
+                .Where(t => t.IsActive)
+                .Select(t => t.HospitalID).Distinct().ToListAsync(ct);
+            var beklenen = hastaneler.Where(h => setliHastaneler.Contains(h.HospitalID)
+                                                 && (!hastaneId.HasValue || h.HospitalID == hastaneId)).ToList();
+            var girilenler = buAy.Select(m => m.HospitalID).ToHashSet();
+            var sonGiris = await _context.MonthlyStatistics.AsNoTracking()
+                .GroupBy(m => m.HospitalID).Select(g => new { g.Key, Son = g.Max(x => x.Month) })
+                .ToDictionaryAsync(x => x.Key, x => x.Son, ct);
+            vm.Beklenen = beklenen.Count;
+            vm.Girilen = beklenen.Count(h => girilenler.Contains(h.HospitalID));
+            vm.Eksikler = beklenen.Where(h => !girilenler.Contains(h.HospitalID))
+                .Select(h => new OzetHastane
+                {
+                    Id = h.HospitalID,
+                    Ad = h.HospitalName,
+                    SonGirilenAy = sonGiris.TryGetValue(h.HospitalID, out var sg) ? AyBasi(sg) : null
+                }).ToList();
+
+            // Hastaneler (tüm hastaneler görünümünde)
+            if (!hastaneId.HasValue)
+            {
+                var adlar = hastaneler.ToDictionary(h => h.HospitalID, h => h.HospitalName);
+                vm.HastaneSatirlari = satirlar.Select(m => m.HospitalID).Distinct()
+                    .Where(adlar.ContainsKey)
+                    .Select(id => new OzetHastane
+                    {
+                        Id = id,
+                        Ad = adlar[id],
+                        BuAy = buAy.Where(m => m.HospitalID == id).Sum(m => m.TestCount),
+                        OncekiAy = oncekiAy.Where(m => m.HospitalID == id).Sum(m => m.TestCount),
+                        Ortalama = Ort(gecmis.Where(m => m.HospitalID == id), m => m.Month, m => m.TestCount),
+                        Girildi = girilenler.Contains(id)
+                    })
+                    .OrderByDescending(h => h.BuAy).ThenByDescending(h => h.Ortalama).ThenBy(h => h.Ad)
+                    .ToList();
+            }
+
+            // Testler (aynı adlı testler tek satır)
+            vm.Testler = satirlar.GroupBy(m => m.TestAdi.Trim())
+                .Select(g => new OzetTest
+                {
+                    Ad = g.Key,
+                    BuAy = g.Where(m => AyBasi(m.Month) == secili).Sum(m => m.TestCount),
+                    OncekiAy = g.Where(m => AyBasi(m.Month) == once).Sum(m => m.TestCount),
+                    Ortalama = Ort(g.Where(m => m.Month < secili), m => m.Month, m => m.TestCount)
+                })
+                .Where(t => t.BuAy > 0 || t.Ortalama > 0)
+                .OrderByDescending(t => t.BuAy).ThenByDescending(t => t.Ortalama)
+                .Take(hastaneId.HasValue ? 30 : 15)
+                .ToList();
+
+            return View(vm);
         }
 
         // ====================================================================
@@ -90,9 +191,8 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
             {
                 var hasShip = shipmentSet.Contains(h.HospitalID);
                 var hasUse = usageSet.Contains(h.HospitalID);
-                var status = (hasShip && hasUse) ? "complete"
-                           : (hasShip || hasUse) ? "partial"
-                           : "empty";
+                // Gönderim girişi yok: tamamlık yalnızca kullanım (istatistik) girişine bakar
+                var status = hasUse ? "complete" : "empty";
                 return new
                 {
                     hospitalId = h.HospitalID,

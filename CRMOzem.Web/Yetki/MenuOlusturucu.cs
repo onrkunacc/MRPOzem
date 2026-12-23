@@ -45,7 +45,7 @@ namespace CRMOzem.Web.Yetki
             {
                 var grup = new MenuGrupVm { Anahtar = modul.Anahtar, Baslik = modul.Baslik, Ikon = modul.Ikon };
 
-                foreach (var sayfa in SayfaKatalogu.Sayfalar.Where(s => s.Modul == modul.Anahtar))
+                foreach (var sayfa in SayfaKatalogu.Sayfalar.Where(s => s.Modul == modul.Anahtar && !s.Gizli))
                 {
                     if (!y.Acik(sayfa.Anahtar)) continue;
                     if (sayfa.YalnizSupervizor && !await SupervizorMu()) continue;

@@ -10,6 +10,7 @@ namespace CRMOzem.DataAccess.Context
     {
         public DbSet<ExpenseReport> ExpenseReports { get; set; }
         public DbSet<ExpenseDetail> ExpenseDetails { get; set; }
+        public DbSet<MasrafKategori> MasrafKategorileri { get; set; }
         public DbSet<Cariler> Carilers { get; set; }
         public DbSet<CariGruplari> CariGruplaris { get; set; }
         public DbSet<Invoices> Invoices { get; set; }
@@ -103,6 +104,24 @@ namespace CRMOzem.DataAccess.Context
             builder.Entity<ExpenseDetail>()
                 .Property(e => e.PaymentMethod)
                 .HasConversion<int>();
+
+            // ── Masraf kategorileri (iki seviye) ──
+            builder.Entity<MasrafKategori>(e =>
+            {
+                e.ToTable("MasrafKategorileri");
+                e.HasOne(x => x.UstKategori)
+                 .WithMany(x => x.AltKategoriler)
+                 .HasForeignKey(x => x.UstKategoriId)
+                 .OnDelete(DeleteBehavior.Restrict);
+                e.HasIndex(x => new { x.UstKategoriId, x.Ad }).IsUnique();
+                e.Ignore(x => x.TamAd);
+            });
+            builder.Entity<ExpenseDetail>()
+                .HasOne(d => d.Kategori)
+                .WithMany()
+                .HasForeignKey(d => d.KategoriId)
+                .OnDelete(DeleteBehavior.Restrict);
+            builder.Entity<ExpenseDetail>().HasIndex(d => d.KategoriId);
             builder.Entity<UserSupervisor>()
                 .HasOne(x => x.User)
                 .WithMany()
@@ -432,6 +451,9 @@ namespace CRMOzem.DataAccess.Context
             {
                 e.ToTable("Tests", "ozem");
                 e.HasIndex(x => x.SgkSutKodu);
+                // Test grubu: ürün → ana (istatistik) testi. Ana test silinmeden önce bağlar çözülür.
+                e.HasOne(x => x.AnaTest).WithMany(x => x.AltUrunler)
+                 .HasForeignKey(x => x.AnaTestID).OnDelete(DeleteBehavior.Restrict);
                 e.Property(x => x.GirisTipi)
                  .HasConversion<string>()  // "Adet" / "Kutu" string olarak saklanır, okunaklı
                  .HasMaxLength(20)

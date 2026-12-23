@@ -24,7 +24,14 @@ namespace CRMOzem.Core.ViewModels
         public List<string> AktifBirimAdlari { get; set; } = new();
 
         public int TestTemplateSayisi { get; set; }
+        /// <summary>Girilen son aylık istatistiğin ayı.</summary>
         public DateTime? SonVeriTarihi { get; set; }
+
+        public bool Aktif { get; set; } = true;
+        public DateTime? IhaleTarihi { get; set; }
+        public string? IhaleNumarasi { get; set; }
+        /// <summary>Son 12 ayda girilen toplam kullanım.</summary>
+        public int Son12AyKullanim { get; set; }
     }
 
     public class HospitalListSummaryVm

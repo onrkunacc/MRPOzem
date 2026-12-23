@@ -10,7 +10,7 @@
 
     string Url_(object degisen)
     {
-        var d = new RouteValueDictionary(new { f.UserId, f.Year, f.Month, f.Category, f.MinAmount, f.MaxAmount, f.SortColumn, f.SortDirection, Page = 1 });
+        var d = new RouteValueDictionary(new { f.UserId, f.Year, f.Month, f.KategoriId, f.MinAmount, f.MaxAmount, f.SortColumn, f.SortDirection, Page = 1 });
         foreach (var kv in new RouteValueDictionary(degisen)) d[kv.Key] = kv.Value;
         return Url.Action("Index", d)!;
     }
@@ -29,15 +29,28 @@
 
 <div class="ym">
     <div class="ym-ust">
-        <div><h1>Personel Masraf Raporları</h1><p>Bütün çalışanların aylık masraf raporları.</p></div>
-        <div class="ym-ust-sag"><a class="ym-btn" asp-action="Charts"><i class="fe fe-bar-chart-2"></i> Grafikler</a></div>
+        <div><h1>Personel Masraf Raporları</h1><p>@(Model.KartFiltresi ? "Şirket kartı kullanan personelin aylık masraf raporları." : "Bütün çalışanların aylık masraf raporları.")</p></div>
+        <div class="ym-ust-sag">
+            <a class="ym-btn" asp-action="Charts" asp-route-userId="@f.UserId" asp-route-year="@f.Year" asp-route-kategoriId="@f.KategoriId"><i class="fe fe-bar-chart-2"></i> Grafikler</a>
+            <a class="ym-btn ym-btn-sade" asp-action="Kategoriler"><i class="fe fe-tag"></i> Kategoriler</a>
+            <a class="ym-btn ym-btn-sade" asp-action="Kartlar"><i class="fe fe-credit-card"></i> Kart kullanıcıları</a>
+        </div>
     </div>
 
-    @if (TempData["Error"] is string hata) { <div class="ym-bildirim ym-bildirim-hata"><i class="fe fe-alert-circle"></i><span>@hata</span></div> }
+    @if (!Model.KartFiltresi)
+    {
+        <div class="ym-bildirim ym-bildirim-uyari" style="margin-bottom:1rem"><i class="fe fe-credit-card"></i>
+            <div>Henüz <b>kartlı kullanıcı</b> seçilmedi; bütün kullanıcılar listeleniyor. <a asp-action="Kartlar">Kart kullanıcılarını belirleyin →</a></div></div>
+    }
+    @if (Model.SiniflandirilmamisKalem > 0)
+    {
+        <div class="ym-bildirim ym-bildirim-bilgi" style="margin-bottom:1rem"><i class="fe fe-tag"></i>
+            <div><b>@Model.SiniflandirilmamisKalem.ToString("N0", tr) masraf kalemi</b> eski serbest kategoriyle duruyor. <a asp-action="Siniflandir">Eski kayıtları sınıflandır →</a></div></div>
+    }
 
     <div class="ym-izgara ym-izgara-4" style="margin-bottom:1rem">
         <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Seçili dönem</div><div class="ym-kpi-deger">@s.SeciliDonemToplam.ToString("N0", tr) ₺</div><div class="ym-kpi-alt">@s.SeciliDonemIslemSayisi kalem · ort. @s.OrtalamaIslemTutari.ToString("N0", tr) ₺</div></div>
-        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Yıl toplamı</div><div class="ym-kpi-deger">@s.YilToplam.ToString("N0", tr) ₺</div><div class="ym-kpi-alt">@(f.Year ?? DateTime.Today.Year)</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Yıl toplamı</div><div class="ym-kpi-deger">@s.YilToplam.ToString("N0", tr) ₺</div><div class="ym-kpi-alt">@(f.Year ?? DateTime.Today.Year) · masraf tarihine göre</div></div>
         <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">En çok harcayan</div>
             @if (s.EnYuksekHarcayan != null) { <div style="font-weight:700; margin-top:.3rem">@s.EnYuksekHarcayan.FullName</div><div class="ym-kpi-alt">@s.EnYuksekHarcayan.Toplam.ToString("N0", tr) ₺</div> }
             else { <div class="ym-kpi-alt" style="margin-top:.4rem">—</div> }</div>
@@ -49,7 +62,7 @@
     <div class="ym-kart">
         <form method="get" asp-action="Index" class="ym-arac">
             <select class="ym-girdi" name="UserId" aria-label="Kişi" onchange="this.form.submit()">
-                <option value="">Tüm personel</option>
+                <option value="">@(Model.KartFiltresi ? "Tüm kartlı personel" : "Tüm personel")</option>
                 @foreach (var u in Model.Users) { <option value="@u.Value" selected="@(u.Value == f.UserId)">@u.Text</option> }
             </select>
             <select class="ym-girdi" name="Year" aria-label="Yıl" onchange="this.form.submit()" style="min-width:110px">
@@ -60,9 +73,8 @@
                 <option value="">Tüm aylar</option>
                 @for (int m = 1; m <= 12; m++) { <option value="@m" selected="@(m == f.Month)">@tr.DateTimeFormat.GetMonthName(m)</option> }
             </select>
-            <select class="ym-girdi" name="Category" aria-label="Kategori" onchange="this.form.submit()">
+            <select class="ym-girdi" name="KategoriId" aria-label="Kategori" onchange="this.form.submit()" asp-items="Model.KategoriSecenekleri">
                 <option value="">Tüm kategoriler</option>
-                @foreach (var c in Model.AvailableCategories) { <option value="@c" selected="@(c == f.Category)">@c</option> }
             </select>
             <input class="ym-girdi" name="MinAmount" value="@f.MinAmount" placeholder="En az ₺" inputmode="decimal" style="width:100px" />
             <input class="ym-girdi" name="MaxAmount" value="@f.MaxAmount" placeholder="En çok ₺" inputmode="decimal" style="width:100px" />
@@ -83,6 +95,7 @@
                     <thead><tr>
                         <th><a class="ym-sira" href="@SiraUrl("UserName")">Personel @SiraIkon("UserName")</a></th>
                         <th><a class="ym-sira" href="@SiraUrl("MonthYear")">Dönem @SiraIkon("MonthYear")</a></th>
+                        <th>En büyük kategori</th>
                         <th class="ym-sayi-h">Kalem</th>
                         <th class="ym-sayi-h"><a class="ym-sira" href="@SiraUrl("TotalAmount")">Toplam @SiraIkon("TotalAmount")</a></th>
                         <th>Son 6 ay</th><th></th>
@@ -93,6 +106,7 @@
                             <tr>
                                 <td><a class="ym-kisi-ad" style="color:var(--ym-yazi)" asp-action="Details" asp-route-id="@r.Id">@r.UserName</a></td>
                                 <td style="text-transform:capitalize">@r.MonthYear.ToString("MMMM yyyy", tr)</td>
+                                <td>@if (r.BaskinKategori != null) { <span class="ym-cip">@r.BaskinKategori</span> }</td>
                                 <td class="ym-sayi-h">@r.IslemSayisi</td>
                                 <td class="ym-sayi-h" style="font-weight:700; white-space:nowrap">@r.TotalAmount.ToString("N2", tr) ₺</td>
                                 <td style="color:var(--ym-vurgu)">@Kivilcim(r.Sparkline)</td>

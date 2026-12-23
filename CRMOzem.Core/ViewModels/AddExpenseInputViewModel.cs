@@ -12,7 +12,9 @@ namespace CRMOzem.Core.ViewModels
     {
         [Required] public int ReportId { get; set; }
         [Required] public DateTime Date { get; set; }
-        [Required, StringLength(128)] public string Category { get; set; }
+        /// <summary>Seçilen masraf kategorisi; sunucu adını <see cref="Category"/>'ye yazar.</summary>
+        public int? KategoriId { get; set; }
+        [StringLength(128)] public string? Category { get; set; }
         [Required, StringLength(512)] public string Description { get; set; }
         [Range(0.01, double.MaxValue)] public decimal Amount { get; set; }
         [Required] public PaymentMethod PaymentMethod { get; set; }

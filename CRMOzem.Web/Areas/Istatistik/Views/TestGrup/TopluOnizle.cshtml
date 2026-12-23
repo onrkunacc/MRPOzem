@@ -1,0 +1,102 @@
+@model CRMOzem.Core.ViewModels.TgTopluOnizlemeVm
+@{
+    ViewData["Title"] = "Toplu gruba alma";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    string N(int n) => n.ToString("N0", tr);
+    var gecerli = Model.Gruplar.Where(g => g.Hatalar.Count == 0).ToList();
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Test Grupları</a>
+            <h1>Toplu gruba alma</h1>
+            <p>Henüz hiçbir şey değişmedi. Listeyi kontrol edip <b>Onayla</b>'ya bastığında hepsi gruba alınır.</p>
+        </div>
+    </div>
+
+    @if (Model.Hatali > 0)
+    {
+        <div class="ym-bildirim ym-bildirim-uyari">
+            <i class="fe fe-alert-triangle"></i>
+            <div><b>@Model.Hatali grup bu haliyle alınamaz</b> ve atlanacak (kırmızı satırlar). Düzeltmek için geri dönüp öneriyi değiştirin.</div>
+        </div>
+    }
+
+    <div class="ym-izgara ym-izgara-4" style="margin-bottom:1rem">
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Gruba alınacak</div><div class="ym-kpi-deger">@Model.Gecerli</div><div class="ym-kpi-alt">grup@(Model.Hatali > 0 ? $" · {Model.Hatali} atlanacak" : "")</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Ürün</div><div class="ym-kpi-deger">@N(Model.UrunSayisi)</div><div class="ym-kpi-alt">gruplara bağlanacak</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Taşınacak istatistik</div><div class="ym-kpi-deger">@N(Model.TasinacakIstatistik)</div><div class="ym-kpi-alt">satır ana teste geçer</div></div>
+        <div class="ym-kart ym-kpi @(Model.ToplanacakHastaneAy > 0 ? "ym-uyari-kart" : "")"><div class="ym-kpi-ad">Toplanacak hastane-ay</div><div class="ym-kpi-deger">@N(Model.ToplanacakHastaneAy)</div><div class="ym-kpi-alt">aynı ay birden çok üründe girilmiş</div></div>
+    </div>
+
+    <div class="ym-kart">
+        <div class="ym-kart-baslik"><h2>Gruplar</h2><span class="ym-cip">@Model.Gruplar.Count</span></div>
+        <div class="ym-tablo-kap">
+            <table class="ym-tablo">
+                <thead>
+                    <tr>
+                        <th>Grup (istatistik testi)</th>
+                        <th>Ürünler</th>
+                        <th class="ym-sayi-h">İstatistik satırı</th>
+                        <th class="ym-sayi-h">Toplanacak hastane-ay</th>
+                        <th>Not</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var g in Model.Gruplar)
+                    {
+                        var hatali = g.Hatalar.Count > 0;
+                        <tr class="@(hatali ? "tg-hatali" : "")">
+                            <td>
+                                <b>@(string.IsNullOrEmpty(g.Ad) ? "—" : g.Ad)</b>
+                                <div class="tg-kucuk ym-soluk">@(g.YeniGrup ? "yeni grup" : "mevcut gruba ekleme")</div>
+                            </td>
+                            <td>
+                                <div class="tg-refler">
+                                    @foreach (var u in g.Urunler)
+                                    {
+                                        <span class="tg-ref" title="@u.TestName@(string.IsNullOrEmpty(u.Platform) ? "" : " · " + u.Platform)">@(string.IsNullOrEmpty(u.Referans) ? u.TestName : u.Referans)</span>
+                                    }
+                                </div>
+                            </td>
+                            <td class="ym-sayi-h">@N(g.TasinacakIstatistik)</td>
+                            <td class="ym-sayi-h">@(g.Cakismalar.Count == 0 ? "—" : N(g.Cakismalar.Count))</td>
+                            <td>
+                                @if (g.Hatalar.Count + g.Uyarilar.Count > 0)
+                                {
+                                    <ul class="tg-not">
+                                        @foreach (var h in g.Hatalar) { <li class="tg-not-hata">@h</li> }
+                                        @foreach (var u in g.Uyarilar) { <li class="tg-not-uyari">@u</li> }
+                                    </ul>
+                                }
+                                else
+                                {
+                                    <span class="ym-soluk">—</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <form method="post" asp-action="TopluGrubaAl" class="tg-alt-cubuk"
+          onsubmit="return confirm('@gecerli.Count grup gruba alınacak ve ürünlerin istatistiği ana teste taşınacak. Bu işlem geri alınamaz. Devam edilsin mi?');">
+        @Html.AntiForgeryToken()
+        @for (var i = 0; i < gecerli.Count; i++)
+        {
+            var g = gecerli[i];
+            <input type="hidden" name="Gruplar[@i].Secili" value="true" />
+            <input type="hidden" name="Gruplar[@i].Ad" value="@g.Ad" />
+            @if (g.Istek.AnaTestID.HasValue) { <input type="hidden" name="Gruplar[@i].AnaTestID" value="@g.Istek.AnaTestID" /> }
+            @foreach (var u in g.Urunler) { <input type="hidden" name="Gruplar[@i].UrunIdler" value="@u.TestID" /> }
+        }
+        <a class="ym-btn" asp-action="Index"><i class="fe fe-arrow-left"></i> Geri dön</a>
+        <button type="submit" class="ym-btn ym-btn-ana" @(gecerli.Count == 0 ? "disabled" : "")>
+            <i class="fe fe-check"></i> Onayla, @gecerli.Count grubu gruba al
+        </button>
+    </form>
+</div>

@@ -18,5 +18,7 @@ namespace CRMOzem.Business.Interfaces
         Task<AdminExpenseIndexVm> GetAdminIndexAsync(AdminExpenseFilterVm filter, int pageSize = 20, CancellationToken ct = default);
         Task<AdminExpenseDetailsVm?> GetAdminDetailsAsync(int reportId, CancellationToken ct = default);
         Task<AdminExpenseChartsVm> GetAdminChartsAsync(string? userId, int? year, CancellationToken ct = default);
+        /// <summary>Kategori süzgeçli grafikler (kategoriId: ana ya da alt kategori; -1 = sınıflandırılmamış).</summary>
+        Task<AdminExpenseChartsVm> GetAdminChartsAsync(string? userId, int? year, int? kategoriId, CancellationToken ct = default);
     }
 }

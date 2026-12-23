@@ -1,483 +1,184 @@
-﻿@model HospitalBirimPageVm
-@using Microsoft.AspNetCore.Mvc.Rendering
+@model CRMOzem.Core.ViewModels.HospitalBirimPageVm
 @using CRMOzem.Core.ViewModels
-
 @{
     ViewData["Title"] = "Hastane Birimleri";
-    var hospitals = ViewBag.Hospitals as List<SelectListItem> ?? new List<SelectListItem>();
-    int? selectedHospitalId = ViewBag.SelectedHospitalId as int?;
-    var overview = ViewBag.Overview as HospitalBirimOverviewVm ?? new HospitalBirimOverviewVm();
     Layout = "~/Views/Shared/_Layout.cshtml";
+    var secili = Model.HospitalID > 0;
+    var bugun = DateTime.Today;
 }
 
-<link rel="stylesheet" href="~/css/admin-dashboard.css" asp-append-version="true" />
-<link rel="stylesheet" href="~/css/admin-expense.css" asp-append-version="true" />
-<link rel="stylesheet" href="~/css/hospital-birim.css" asp-append-version="true" />
+@functions {
+    async Task KalanRozet(HospitalBirimRowVm r)
+    {
+        if (!r.BitisTarihi.HasValue) { <span class="ym-soluk tg-kucuk">süresiz</span> }
+        else if (r.SuresiDoldu) { <span class="ym-durum ym-durum-tehlike">@(-r.KalanGun) gün geçti</span> }
+        else if (r.SuresiYaklasti) { <span class="ym-durum ym-durum-bekliyor">@r.KalanGun gün kaldı</span> }
+        else if (r.KalanGun.HasValue && r.KalanGun >= 0) { <span class="ym-soluk tg-kucuk">@r.KalanGun gün</span> }
+        else { <span class="ym-soluk tg-kucuk">bitti</span> }
+    }
 
-<div class="ad-wrapper">
+    async Task Islemler(HospitalBirimRowVm r)
+    {
+        <a class="ym-ikon-btn" asp-action="Edit" asp-route-id="@r.Id" title="Düzenle"><i class="fe fe-edit-2"></i></a>
+        <form method="post" asp-action="ToggleAktif" asp-route-id="@r.Id" class="hb-satir-form">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="ym-ikon-btn" title="@(r.Aktif ? "Pasife al" : "Aktif et")"><i class="fe @(r.Aktif ? "fe-pause" : "fe-play")"></i></button>
+        </form>
+        <form method="post" asp-action="Delete" asp-route-id="@r.Id" class="hb-satir-form" onsubmit="return confirm('@r.BirimAdi kaydı silinsin mi?');">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="ym-ikon-btn" title="Sil"><i class="fe fe-trash-2"></i></button>
+        </form>
+    }
+}
 
-    <!-- ═══ BAŞLIK ═══ -->
-    <div class="ad-greeting">
-        <h1>🏥 Hastane Birimleri</h1>
-        <p>Hangi hastanede hangi laboratuvar biriminde ihalemiz var, yönet ve takip et.</p>
-    </div>
-
-    <!-- ═══ GENEL ÖZET KPI ═══ -->
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-md-6 col-xl-3">
-            <div class="kpi-card kpi-primary">
-                <div class="kpi-icon">🏥</div>
-                <div class="kpi-label">Toplam Hastane</div>
-                <div class="kpi-value">@overview.ToplamHastane</div>
-                <div class="kpi-sub">@overview.AktifEslesmeVarHastane tanesinde aktif kayıt var</div>
-            </div>
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            @if (secili) { <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Tüm hastaneler</a> }
+            <h1>Hastane Birimleri@(secili ? " · " + Model.HospitalName : "")</h1>
+            <p>Hangi hastanede hangi laboratuvar biriminde ihalemiz var; başlangıç, bitiş ve ihale kaydı.</p>
         </div>
-        <div class="col-6 col-md-6 col-xl-3">
-            <div class="kpi-card kpi-success">
-                <div class="kpi-icon">🧪</div>
-                <div class="kpi-label">Aktif Eşleşme</div>
-                <div class="kpi-value">@overview.ToplamAktifEslesme</div>
-                <div class="kpi-sub">hastane × birim</div>
-            </div>
-        </div>
-        <div class="col-6 col-md-6 col-xl-3">
-            <div class="kpi-card kpi-warning">
-                <div class="kpi-icon">⏰</div>
-                <div class="kpi-label">Süresi Yaklaşan</div>
-                <div class="kpi-value">@overview.SuresiYaklasanSayisi</div>
-                <div class="kpi-sub">30 günden az kaldı</div>
-            </div>
-        </div>
-        <div class="col-6 col-md-6 col-xl-3">
-            <div class="kpi-card kpi-danger-soft">
-                <div class="kpi-icon">⚠️</div>
-                <div class="kpi-label">Süresi Dolmuş Aktif</div>
-                <div class="kpi-value">@overview.SuresiDolmusAktifSayisi</div>
-                <div class="kpi-sub">bitiş geçmiş ama aktif</div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ═══ HASTANE SEÇİMİ ═══ -->
-    <div class="glass-card no-hover mb-4">
-        <form method="get" class="row g-2 align-items-end">
-            <div class="col-12 col-md-8 col-lg-6">
-                <label class="filter-label">🏥 Hastane</label>
-                <select name="hospitalId" class="form-select form-select-sm" onchange="this.form.submit()">
-                    <option value="">Seçiniz...</option>
-                    @foreach (var h in hospitals)
+        <div class="ym-ust-sag">
+            <form method="get">
+                <select name="hospitalId" class="ym-girdi hts-hastane" onchange="this.form.submit()" aria-label="Hastane">
+                    <option value="">Hastane seçin…</option>
+                    @foreach (var h in Model.Hastaneler)
                     {
-                        <option value="@h.Value" selected="@(selectedHospitalId?.ToString() == h.Value)">
-                            @h.Text
-                        </option>
+                        <option value="@h.HospitalID" selected="@(h.HospitalID == Model.HospitalID)">@h.HospitalName@(h.Aktif ? "" : " (pasif)")</option>
                     }
                 </select>
-            </div>
-            <div class="col-12 col-md-4 col-lg-6">
-                <div class="text-muted small" style="margin-bottom:0.4rem;">
-                    <i class="fe fe-info"></i> Hastane seçildiğinde detay otomatik yüklenir.
-                </div>
-            </div>
-        </form>
+            </form>
+        </div>
     </div>
 
-    @if (Model == null)
+    @if (!secili)
     {
-        <div class="glass-card no-hover">
-            <div class="empty-state">
-                <div class="icon">👆</div>
-                <div class="fw-semibold mb-1">Yukarıdan bir hastane seçin</div>
-                <div class="text-muted small">Hastanenin aktif birimleri, geçmiş kayıtları ve hızlı ekleme seçenekleri burada gösterilecek.</div>
+        <div class="ym-izgara ym-izgara-4" style="margin-bottom:1rem">
+            <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Birimi olan hastane</div><div class="ym-kpi-deger">@Model.Ozet.AktifEslesmeVarHastane</div><div class="ym-kpi-alt">@Model.Ozet.ToplamHastane hastaneden</div></div>
+            <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Aktif birim</div><div class="ym-kpi-deger">@Model.Ozet.ToplamAktifEslesme</div><div class="ym-kpi-alt">hastane × birim</div></div>
+            <div class="ym-kart ym-kpi @(Model.Ozet.SuresiYaklasanSayisi > 0 ? "ym-uyari-kart" : "")"><div class="ym-kpi-ad">Süresi yaklaşan</div><div class="ym-kpi-deger">@Model.Ozet.SuresiYaklasanSayisi</div><div class="ym-kpi-alt">30 günden az kaldı</div></div>
+            <div class="ym-kart ym-kpi @(Model.Ozet.SuresiDolmusAktifSayisi > 0 ? "ym-uyari-kart" : "")"><div class="ym-kpi-ad">Süresi dolmuş</div><div class="ym-kpi-deger">@Model.Ozet.SuresiDolmusAktifSayisi</div><div class="ym-kpi-alt">bitiş geçmiş ama aktif</div></div>
+        </div>
+
+        <div class="ym-kart">
+            <div class="ym-kart-baslik"><h2>Hastaneler</h2><span class="ym-cip">@Model.Hastaneler.Count</span><span class="ym-soluk tg-kucuk" style="margin-left:auto">Düzenlemek için hastaneye tıklayın</span></div>
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo">
+                    <thead><tr><th>Hastane</th><th>Aktif birimler</th><th>En yakın bitiş</th><th>Uyarı</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var h in Model.Hastaneler)
+                        {
+                            <tr class="hts-tik" onclick="location.href='@Url.Action("Index", new { hospitalId = h.HospitalID })'">
+                                <td>
+                                    <a asp-action="Index" asp-route-hospitalId="@h.HospitalID" class="hts-ad">@h.HospitalName</a>
+                                    @if (!h.Aktif) { <span class="ym-durum ym-durum-pasif">pasif</span> }
+                                </td>
+                                <td>
+                                    @if (h.AktifBirimler.Count == 0) { <span class="ym-soluk tg-kucuk">—</span> }
+                                    else { <div class="tg-refler">@foreach (var b in h.AktifBirimler) { <span class="hl-birim">@b</span> }</div> }
+                                </td>
+                                <td class="tg-kucuk">@(h.EnYakinBitis?.ToString("dd.MM.yyyy") ?? "—")</td>
+                                <td>
+                                    @if (h.SuresiDolmus > 0) { <span class="ym-durum ym-durum-tehlike">@h.SuresiDolmus süresi dolmuş</span> }
+                                    @if (h.Yaklasan > 0) { <span class="ym-durum ym-durum-bekliyor">@h.Yaklasan yaklaşıyor</span> }
+                                    @if (h.SuresiDolmus + h.Yaklasan == 0) { <span class="ym-soluk tg-kucuk">—</span> }
+                                </td>
+                                <td class="ym-sayi-h"><i class="fe fe-chevron-right ym-soluk"></i></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
             </div>
         </div>
     }
     else
     {
-        <!-- ═══ HASTANE BAŞLIĞI ═══ -->
-        <div class="glass-card no-hover mb-3 hb-hospital-header">
-            <div class="hb-header-left">
-                <div class="hb-hospital-avatar">
-                    @{
-                        var initials = string.Concat((Model.HospitalName ?? "??")
-                            .Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                            .Take(2).Select(x => x[0]));
-                    }
-                    @initials
-                </div>
-                <div>
-                    <div class="hb-hospital-name">@Model.HospitalName</div>
-                    <div class="hb-hospital-meta">
-                        <span class="hb-pill hb-pill-success">
-                            <i class="fe fe-check-circle"></i> @Model.AktifKayitlar.Count aktif
-                        </span>
-                        @if (Model.PasifKayitlar.Any())
-                        {
-                            <span class="hb-pill hb-pill-gray">
-                                <i class="fe fe-archive"></i> @Model.PasifKayitlar.Count pasif
-                            </span>
-                        }
-                        @if (Model.EklenebilirBirimler.Any())
-                        {
-                            <span class="hb-pill hb-pill-info">
-                                <i class="fe fe-plus-circle"></i> @Model.EklenebilirBirimler.Count eklenebilir
-                            </span>
-                        }
-                    </div>
-                </div>
-            </div>
-            <a href="#" class="btn-grad-primary"
-                   data-hb-create
-                   data-hospital-id="@Model.HospitalID">
-                <i class="fe fe-plus"></i> Yeni Birim Ekle
-            </a>
-        </div>
+        <details class="ym-kart tg-bolum" @(Model.AktifKayitlar.Count == 0 ? "open" : "")>
+            <summary class="tg-bolum-bas">
+                <i class="fe fe-chevron-right tg-ok"></i>
+                <h2><i class="fe fe-plus"></i> Birim ekle</h2>
+                <span class="ym-soluk tg-kucuk tg-bolum-not">@Model.EklenebilirBirimler.Count birim eklenebilir</span>
+            </summary>
+            @if (Model.EklenebilirBirimler.Count == 0)
+            {
+                <div class="ym-bos">Bütün birimler bu hastanede kayıtlı. Yeni dönem için mevcut kaydı düzenleyin.</div>
+            }
+            else
+            {
+                <form method="post" asp-action="Create" class="hb-ekle">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="HospitalID" value="@Model.HospitalID" />
+                    <input type="hidden" name="Aktif" value="true" />
+                    <label class="kr-alan"><span>Birim *</span>
+                        <select name="BirimId" class="ym-girdi" required>
+                            <option value="">Seçin…</option>
+                            @foreach (var b in Model.EklenebilirBirimler) { <option value="@b.Id">@b.BirimAdi (@b.BirimKodu)</option> }
+                        </select>
+                    </label>
+                    <label class="kr-alan"><span>Başlangıç</span><input type="date" name="BaslangicTarihi" class="ym-girdi" value="@bugun.ToString("yyyy-MM-dd")" /></label>
+                    <label class="kr-alan"><span>Bitiş</span><input type="date" name="BitisTarihi" class="ym-girdi" /></label>
+                    <label class="kr-alan"><span>İhale kayıt no</span><input name="IhaleKayitNo" class="ym-girdi" maxlength="50" placeholder="ör. 2025/123456" /></label>
+                    <label class="kr-alan hb-aciklama"><span>Açıklama</span><input name="Aciklama" class="ym-girdi" maxlength="500" /></label>
+                    <button type="submit" class="ym-btn ym-btn-ana"><i class="fe fe-plus"></i> Ekle</button>
+                </form>
+            }
+        </details>
 
-        <!-- ═══ HIZLI EKLEME ═══ -->
-        @if (Model.EklenebilirBirimler.Any())
-        {
-            <div class="glass-card no-hover mb-4 hb-quick-add">
-                <div class="section-title">
-                    <h5>⚡ Hızlı Ekleme</h5>
-                    <span class="badge-soft">@Model.EklenebilirBirimler.Count birim</span>
-                </div>
-                <div class="text-muted small mb-2">
-                    Bu hastanede henüz kaydı olmayan birimler. Tıklayarak hızlıca ekle.
-                </div>
-                <div class="hb-quick-grid">
-                    @foreach (var b in Model.EklenebilirBirimler)
-                    {
-                        <a href="#" class="hb-quick-chip"
-                               data-hb-create
-                               data-hospital-id="@Model.HospitalID"
-                               data-birim-id="@b.Id"
-                               title="@b.BirimAdi ekle">
-                            <span class="hb-quick-code">@b.BirimKodu</span>
-                            <span class="hb-quick-name">@b.BirimAdi</span>
-                            <i class="fe fe-plus hb-quick-plus"></i>
-                        </a>
-                    }
-                </div>
-            </div>
-        }
-
-        <!-- ═══ AKTİF KAYITLAR ═══ -->
-        <div class="section-title-standalone">
-            <h4>✅ Aktif Birimler</h4>
-            <span class="badge-soft">@Model.AktifKayitlar.Count kayıt</span>
-        </div>
-
-        @if (!Model.AktifKayitlar.Any())
-        {
-            <div class="glass-card no-hover mb-4">
-                <div class="empty-state">
-                    <div class="icon">📭</div>
-                    <div>Bu hastane için aktif birim kaydı yok.</div>
-                    <a href="#" class="btn-grad-primary mt-3"
-                           data-hb-create
-                           data-hospital-id="@Model.HospitalID">
-                        <i class="fe fe-plus"></i> İlk Birimi Ekle
-                    </a>
-                </div>
-            </div>
-        }
-        else
-        {
-            <div class="row g-3 mb-4">
-                @foreach (var r in Model.AktifKayitlar)
-                {
-                    string borderClass = r.SuresiDoldu ? "hb-card-expired"
-                                       : r.SuresiYaklasti ? "hb-card-warning"
-                                       : "hb-card-active";
-                    <div class="col-12 col-md-6 col-xl-4">
-                        <div class="hb-card @borderClass">
-
-                            <div class="hb-card-head">
-                                <div class="hb-birim-badge">@r.BirimKodu</div>
-                                <div class="hb-card-actions">
-                                    <a class="hb-icon-btn hb-icon-edit"
-                                           asp-action="Edit" asp-route-id="@r.Id" title="Düzenle">
-                                        <i class="fe fe-edit-2"></i>
-                                    </a>
-                                    <form method="post" asp-action="ToggleAktif" asp-route-id="@r.Id" class="d-inline">
-                                        @Html.AntiForgeryToken()
-                                        <button type="submit" class="hb-icon-btn hb-icon-archive" title="Pasife Al"
-                                                onclick="return confirm('Bu kaydı pasife almak istediğinize emin misiniz?')">
-                                            <i class="fe fe-archive"></i>
-                                        </button>
-                                    </form>
-                                    <form method="post" asp-action="Delete" asp-route-id="@r.Id" class="d-inline">
-                                        @Html.AntiForgeryToken()
-                                        <button type="submit" class="hb-icon-btn hb-icon-delete" title="Sil"
-                                                onclick="return confirm('Bu kaydı kalıcı olarak silmek istediğinize emin misiniz?')">
-                                            <i class="fe fe-trash-2"></i>
-                                        </button>
-                                    </form>
-                                </div>
-                            </div>
-
-                            <div class="hb-birim-name">@r.BirimAdi</div>
-
-                            @if (r.BaslangicTarihi.HasValue || r.BitisTarihi.HasValue)
-                            {
-                                <div class="hb-date-row">
-                                    <i class="fe fe-calendar"></i>
-                                    <span>@(r.BaslangicTarihi?.ToString("dd.MM.yyyy") ?? "—")</span>
-                                    <i class="fe fe-arrow-right hb-date-arrow"></i>
-                                    <span>@(r.BitisTarihi?.ToString("dd.MM.yyyy") ?? "—")</span>
-                                </div>
-                            }
-
-                            @if (r.SuresiDoldu)
-                            {
-                                <div class="hb-status-row hb-status-expired">
-                                    <i class="fe fe-alert-triangle"></i>
-                                    Süresi @Math.Abs(r.KalanGun ?? 0) gün önce doldu — aktif gözüküyor
-                                </div>
-                            }
-                            else if (r.SuresiYaklasti)
-                            {
-                                <div class="hb-status-row hb-status-warning">
-                                    <i class="fe fe-clock"></i>
-                                    @r.KalanGun gün kaldı
-                                </div>
-                            }
-                            else if (r.KalanGun.HasValue && r.KalanGun > 30)
-                            {
-                                <div class="hb-status-row hb-status-ok">
-                                    <i class="fe fe-check"></i>
-                                    @r.KalanGun gün kaldı
-                                </div>
-                            }
-
-                            @if (!string.IsNullOrWhiteSpace(r.IhaleKayitNo))
-                            {
-                                <div class="hb-ihale-no">
-                                    <i class="fe fe-tag"></i> @r.IhaleKayitNo
-                                </div>
-                            }
-
-                            @if (!string.IsNullOrWhiteSpace(r.Aciklama))
-                            {
-                                <div class="hb-aciklama">
-                                    "@r.Aciklama"
-                                </div>
-                            }
-
-                        </div>
-                    </div>
-                }
-            </div>
-        }
-
-        <!-- ═══ GEÇMİŞ/PASİF KAYITLAR ═══ -->
-        @if (Model.PasifKayitlar.Any())
-        {
-            <div class="section-title-standalone">
-                <h4>📦 Geçmiş Kayıtlar</h4>
-                <span class="badge-soft">@Model.PasifKayitlar.Count kayıt</span>
-            </div>
-
-            <div class="glass-card no-hover">
-                <div class="text-muted small mb-2">
-                    Yenilenmiş veya bitmiş ihaleler. Tekrar aktifleştirebilir veya silebilirsin.
-                </div>
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle ae-table mb-0">
-                        <thead>
-                            <tr>
-                                <th style="width:90px;">Birim</th>
-                                <th>Adı</th>
-                                <th style="width:220px;">Tarih Aralığı</th>
-                                <th style="width:140px;">İhale No</th>
-                                <th>Açıklama</th>
-                                <th class="text-end" style="width:140px;">İşlemler</th>
-                            </tr>
-                        </thead>
+        <div class="ym-kart" style="margin-bottom:1rem">
+            <div class="ym-kart-baslik"><h2>Aktif birimler</h2><span class="ym-cip">@Model.AktifKayitlar.Count</span></div>
+            @if (Model.AktifKayitlar.Count == 0)
+            {
+                <div class="ym-bos"><i class="fe fe-grid"></i><div>Bu hastanede aktif birim yok.</div></div>
+            }
+            else
+            {
+                <div class="ym-tablo-kap">
+                    <table class="ym-tablo hb-tablo">
+                        <thead><tr><th>Birim</th><th>Dönem</th><th>Kalan</th><th>İhale kayıt no</th><th>Açıklama</th><th></th></tr></thead>
                         <tbody>
-                            @foreach (var r in Model.PasifKayitlar)
+                            @foreach (var r in Model.AktifKayitlar)
                             {
-                                <tr>
-                                    <td>
-                                        <span class="hb-birim-badge-sm">@r.BirimKodu</span>
-                                    </td>
-                                    <td>@r.BirimAdi</td>
-                                    <td class="small text-muted">
-                                        @(r.BaslangicTarihi?.ToString("dd.MM.yyyy") ?? "—")
-                                        →
-                                        @(r.BitisTarihi?.ToString("dd.MM.yyyy") ?? "—")
-                                    </td>
-                                    <td class="small">@(r.IhaleKayitNo ?? "—")</td>
-                                    <td class="small text-muted fst-italic">@(r.Aciklama ?? "—")</td>
-                                    <td class="text-end">
-                                        <a class="hb-icon-btn hb-icon-edit"
-                                               asp-action="Edit" asp-route-id="@r.Id" title="Düzenle">
-                                            <i class="fe fe-edit-2"></i>
-                                        </a>
-                                        <form method="post" asp-action="ToggleAktif" asp-route-id="@r.Id" class="d-inline">
-                                            @Html.AntiForgeryToken()
-                                            <button type="submit" class="hb-icon-btn hb-icon-restore" title="Aktif Et">
-                                                <i class="fe fe-rotate-ccw"></i>
-                                            </button>
-                                        </form>
-                                        <form method="post" asp-action="Delete" asp-route-id="@r.Id" class="d-inline">
-                                            @Html.AntiForgeryToken()
-                                            <button type="submit" class="hb-icon-btn hb-icon-delete" title="Sil"
-                                                    onclick="return confirm('Bu kaydı kalıcı olarak silmek istiyor musunuz?')">
-                                                <i class="fe fe-trash-2"></i>
-                                            </button>
-                                        </form>
-                                    </td>
+                                <tr class="@(r.SuresiDoldu ? "hb-doldu" : r.SuresiYaklasti ? "hb-yakin" : "")">
+                                    <td><b>@r.BirimAdi</b> <span class="ym-soluk tg-kucuk">@r.BirimKodu</span></td>
+                                    <td class="tg-kucuk tg-nowrap">@(r.BaslangicTarihi?.ToString("dd.MM.yyyy") ?? "—") – @(r.BitisTarihi?.ToString("dd.MM.yyyy") ?? "…")</td>
+                                    <td>@{ await KalanRozet(r); }</td>
+                                    <td class="tg-kucuk">@(r.IhaleKayitNo ?? "—")</td>
+                                    <td class="tg-kucuk ym-soluk">@r.Aciklama</td>
+                                    <td class="ym-sayi-h hl-islem">@{ await Islemler(r); }</td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                 </div>
-            </div>
+            }
+        </div>
+
+        @if (Model.PasifKayitlar.Count > 0)
+        {
+            <details class="ym-kart tg-bolum">
+                <summary class="tg-bolum-bas">
+                    <i class="fe fe-chevron-right tg-ok"></i>
+                    <h2>Geçmiş / pasif kayıtlar</h2>
+                    <span class="ym-cip">@Model.PasifKayitlar.Count</span>
+                </summary>
+                <div class="ym-tablo-kap">
+                    <table class="ym-tablo hb-tablo">
+                        <thead><tr><th>Birim</th><th>Dönem</th><th>İhale kayıt no</th><th>Açıklama</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var r in Model.PasifKayitlar)
+                            {
+                                <tr class="ym-soluk">
+                                    <td><b>@r.BirimAdi</b> <span class="tg-kucuk">@r.BirimKodu</span></td>
+                                    <td class="tg-kucuk tg-nowrap">@(r.BaslangicTarihi?.ToString("dd.MM.yyyy") ?? "—") – @(r.BitisTarihi?.ToString("dd.MM.yyyy") ?? "…")</td>
+                                    <td class="tg-kucuk">@(r.IhaleKayitNo ?? "—")</td>
+                                    <td class="tg-kucuk">@r.Aciklama</td>
+                                    <td class="ym-sayi-h hl-islem">@{ await Islemler(r); }</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </details>
         }
     }
-
 </div>
-<!-- ═══ MODAL ═══ -->
-<div class="modal fade" id="hbCreateModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content hb-modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">
-                    <i class="fe fe-plus-circle text-primary"></i> Yeni Birim Ekle
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
-            </div>
-            <div id="hbCreateModalBody">
-                <!-- partial buraya yüklenecek -->
-                <div class="modal-body text-center py-5">
-                    <div class="spinner-border text-primary" role="status">
-                        <span class="visually-hidden">Yükleniyor...</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-@section Scripts {
-    <script>
-        (function () {
-            const modalEl = document.getElementById('hbCreateModal');
-            const modalBody = document.getElementById('hbCreateModalBody');
-            const bsModal = new bootstrap.Modal(modalEl);
-
-            // "Yeni Birim Ekle" / "Hızlı Ekleme" linklerini yakala
-            document.body.addEventListener('click', function (e) {
-                const trigger = e.target.closest('[data-hb-create]');
-                if (!trigger) return;
-                e.preventDefault();
-
-                const hospitalId = trigger.getAttribute('data-hospital-id');
-                const birimId = trigger.getAttribute('data-birim-id') || '';
-
-                openCreateModal(hospitalId, birimId);
-            });
-
-            function openCreateModal(hospitalId, birimId) {
-                modalBody.innerHTML = `
-                    <div class="modal-body text-center py-5">
-                        <div class="spinner-border text-primary" role="status"></div>
-                        <div class="small text-muted mt-2">Form yükleniyor...</div>
-                    </div>`;
-                bsModal.show();
-
-                const url = '@Url.Action("CreatePartial", "HospitalBirim", new { area = "Istatistik" })'
-                    + `?hospitalId=${encodeURIComponent(hospitalId)}`
-                    + (birimId ? `&birimId=${encodeURIComponent(birimId)}` : '');
-
-                fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-                    .then(r => {
-                        if (!r.ok) throw new Error('Form yüklenemedi');
-                        return r.text();
-                    })
-                    .then(html => {
-                        modalBody.innerHTML = html;
-                        bindForm();
-                    })
-                    .catch(err => {
-                        modalBody.innerHTML = `
-                            <div class="modal-body">
-                                <div class="alert alert-danger mb-0">
-                                    Form yüklenemedi: ${err.message}
-                                </div>
-                            </div>
-                            <div class="modal-footer">
-                                <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">Kapat</button>
-                            </div>`;
-                    });
-            }
-
-            function bindForm() {
-                const form = document.getElementById('hbCreateForm');
-                if (!form) return;
-
-                form.addEventListener('submit', function (e) {
-                    e.preventDefault();
-                    clearErrors();
-
-                    const submitBtn = document.getElementById('hbCreateSubmit');
-                    const originalText = submitBtn.innerHTML;
-                    submitBtn.disabled = true;
-                    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Kaydediliyor...';
-
-                    const formData = new FormData(form);
-
-                    fetch(form.action, {
-                        method: 'POST',
-                        body: formData,
-                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
-                    })
-                    .then(r => r.json())
-                    .then(data => {
-                        if (data.success) {
-                            bsModal.hide();
-                            // TempData benzeri toast — sayfa yenilenince zaten görünecek
-                            window.location.reload();
-                        } else {
-                            submitBtn.disabled = false;
-                            submitBtn.innerHTML = originalText;
-
-                            if (data.errors) {
-                                showFieldErrors(data.errors);
-                            }
-                            if (data.message) {
-                                showGlobalError(data.message);
-                            }
-                        }
-                    })
-                    .catch(err => {
-                        submitBtn.disabled = false;
-                        submitBtn.innerHTML = originalText;
-                        showGlobalError('Bağlantı hatası: ' + err.message);
-                    });
-                });
-            }
-
-            function clearErrors() {
-                document.querySelectorAll('#hbCreateForm [data-field]').forEach(el => el.textContent = '');
-                const ge = document.getElementById('hbCreateGlobalError');
-                if (ge) { ge.classList.add('d-none'); ge.textContent = ''; }
-            }
-
-            function showFieldErrors(errors) {
-                Object.keys(errors).forEach(key => {
-                    const span = document.querySelector(`#hbCreateForm [data-field="${key}"]`);
-                    if (span) span.textContent = errors[key].join(' ');
-                });
-            }
-
-            function showGlobalError(msg) {
-                const ge = document.getElementById('hbCreateGlobalError');
-                if (ge) {
-                    ge.classList.remove('d-none');
-                    ge.textContent = msg;
-                }
-            }
-        })();
-    </script>
-}

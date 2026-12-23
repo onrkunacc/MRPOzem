@@ -1,352 +1,166 @@
-﻿@model CRMOzem.Core.ViewModels.KacAyYeterReportVm
-@using Microsoft.AspNetCore.Mvc.Rendering
-@using CRMOzem.Core.Models
-@using CRMOzem.Core.ViewModels
+﻿@model CRMOzem.Core.ViewModels.KullanimRaporVm
 @using CRMOzem.Web.Areas.Istatistik.Models
-@using System.Globalization
-
 @{
     ViewData["Title"] = "Raporlama";
     Layout = "~/Views/Shared/_Layout.cshtml";
-    var tr = CultureInfo.GetCultureInfo("tr-TR");
-    var hospitals = ViewBag.Hospitals as List<SelectListItem> ?? new List<SelectListItem>();
-    var startDate = ViewBag.StartDate as DateTime?;
-    var endDate = ViewBag.EndDate as DateTime?;
-    var donemModu = startDate.HasValue && endDate.HasValue;
-    var buAy = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-    var gecenAy = buAy.AddMonths(-1);
-    var ilkAy = new DateTime(DateTime.Today.Year - 3, 1, 1);
-    var donem = Model?.IsPeriyotFiltreli == true;
-
-    string DurumSinif(StokDurum d) => d switch
+    var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    string N(double n) => Math.Round(n).ToString("N0", tr);
+    string AyKisa(DateTime d) => tr.TextInfo.ToTitleCase(d.ToString("MMM yy", tr));
+    var hastaneGorunum = Model.Gorunum == "hastane";
+    var enBuyuk = Model.Satirlar.SelectMany(s => s.Aylik).DefaultIfEmpty(0).Max();
+    var ilkAy = new DateTime(DateTime.Today.Year - 4, 1, 1);
+    var rota = new Dictionary<string, string?>
     {
-        StokDurum.Kritik => "ym-durum-tehlike",
-        StokDurum.Uyari => "ym-durum-bekliyor",
-        StokDurum.Iyi => "ym-durum-ok",
-        _ => "ym-durum-pasif"
+        ["hastaneId"] = Model.HastaneID?.ToString(),
+        ["testId"] = Model.TestID?.ToString(),
+        ["bas"] = AySecici.Anahtar(Model.Baslangic),
+        ["bit"] = AySecici.Anahtar(Model.Bitis),
+        ["gorunum"] = Model.Gorunum
     };
-    string DurumIkon(StokDurum d) => d switch
-    {
-        StokDurum.Kritik => "fe-alert-octagon",
-        StokDurum.Uyari => "fe-alert-triangle",
-        StokDurum.Iyi => "fe-check-circle",
-        _ => "fe-minus-circle"
-    };
+    string Kapsam() => (Model.HastaneAdi ?? "Tüm hastaneler") + (Model.TestAdi != null ? " · " + Model.TestAdi : "");
 }
 
 @section Scripts {
     <script src="~/js/ay-secici.js" asp-append-version="true"></script>
-    <script>
-        (function () {
-            const trTR = 'tr-TR';
-            const form = document.getElementById('filtreForm');
-            const hastane = document.getElementById('hospitalSelect');
-            const bas = document.getElementById('basAy');
-            const bit = document.getElementById('bitAy');
-            const donemAlani = document.getElementById('donemAlani');
-            const acG = document.getElementById('aciklamaGuncel');
-            const acD = document.getElementById('aciklamaDonem');
-
-            function mod() { return (form.querySelector('input[name="_mod"]:checked') || {}).value || 'guncel'; }
-
-            // _mod formla gitmesin; "Güncel durum"da ay alanları kapalı (gönderilmez)
-            function modUygula() {
-                const d = mod() === 'donem';
-                donemAlani.hidden = !d; acD.hidden = !d; acG.hidden = d;
-                [bas, bit].forEach(s => s.disabled = !d);
-                window.ozemAySecici && window.ozemAySecici.guncelle();
-            }
-            form.querySelectorAll('input[name="_mod"]').forEach(r => r.addEventListener('change', () => {
-                modUygula();
-                if (mod() === 'guncel' && hastane.value) gonder();
-            }));
-
-            function gonder() {
-                form.querySelectorAll('input[name="_mod"]').forEach(r => r.disabled = true);
-                form.submit();
-            }
-            form.addEventListener('submit', (e) => {
-                e.preventDefault();
-                if (!hastane.value) { hastane.focus(); return; }
-                gonder();
-            });
-
-            // Bitiş başlangıçtan önce olamaz
-            bas.addEventListener('change', () => { if (bit.value && bit.value < bas.value) bit.value = bas.value; window.ozemAySecici.guncelle(); });
-            bit.addEventListener('change', () => { if (bas.value && bit.value < bas.value) bas.value = bit.value; window.ozemAySecici.guncelle(); });
-
-            hastane.addEventListener('change', () => { if (hastane.value) gonder(); });
-
-            // Hızlı dönemler
-            const pad = n => String(n).padStart(2, '0');
-            const anahtar = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
-            function sec(sel, deger) {
-                if (![...sel.options].some(o => o.value === deger)) {
-                    const vals = [...sel.options].map(o => o.value).filter(Boolean).sort();
-                    deger = deger < vals[0] ? vals[0] : vals[vals.length - 1];
-                }
-                sel.value = deger;
-            }
-            document.querySelectorAll('[data-donem]').forEach(b => b.addEventListener('click', () => {
-                const n = new Date(); const buAy = new Date(n.getFullYear(), n.getMonth(), 1);
-                const gecen = new Date(buAy.getFullYear(), buAy.getMonth() - 1, 1);
-                let s, e;
-                switch (b.dataset.donem) {
-                    case 'buyil': s = new Date(n.getFullYear(), 0, 1); e = gecen < s ? s : gecen; break;
-                    case 'gecenyil': s = new Date(n.getFullYear() - 1, 0, 1); e = new Date(n.getFullYear() - 1, 11, 1); break;
-                    default: { const k = parseInt(b.dataset.donem, 10); e = gecen; s = new Date(gecen.getFullYear(), gecen.getMonth() - (k - 1), 1); }
-                }
-                sec(bas, anahtar(s)); sec(bit, anahtar(e));
-                window.ozemAySecici.guncelle();
-                if (hastane.value) gonder(); else hastane.focus();
-            }));
-
-            modUygula();
-
-            // ── Tablo süzgeçleri ──
-            const q = document.getElementById('q');
-            if (!q) return;
-            const fDurum = document.getElementById('filterDurum'), fTip = document.getElementById('filterTip'),
-                  fKat = document.getElementById('filterKategori'), fPf = document.getElementById('filterPlatform');
-            const rows = Array.from(document.querySelectorAll('#tbl tbody tr'));
-            const sayac = document.getElementById('sayac'), bos = document.getElementById('bosSonuc');
-
-            function suz() {
-                const query = (q.value || '').trim().toLocaleLowerCase(trTR);
-                let n = 0;
-                rows.forEach(r => {
-                    const ok = (!query || r.dataset.testname.includes(query) || r.dataset.sutcode.includes(query))
-                        && (fDurum.value === 'all' || r.dataset.durum === fDurum.value)
-                        && (fTip.value === 'all' || r.dataset.tip === fTip.value)
-                        && (!fKat.value || r.dataset.kategori === fKat.value)
-                        && (!fPf.value || r.dataset.platform === fPf.value);
-                    r.hidden = !ok; if (ok) n++;
-                });
-                sayac.textContent = n === rows.length ? `${n} test` : `${n} / ${rows.length} test`;
-                bos.hidden = n > 0;
-                document.querySelectorAll('[data-durum-sec]').forEach(k => k.classList.toggle('ist-kpi-secili', k.dataset.durumSec === fDurum.value && fDurum.value !== 'all'));
-            }
-            let t; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(suz, 120); });
-            [fDurum, fTip, fKat, fPf].forEach(s => s.addEventListener('change', suz));
-            document.querySelectorAll('[data-durum-sec]').forEach(k => k.addEventListener('click', () => {
-                fDurum.value = fDurum.value === k.dataset.durumSec ? 'all' : k.dataset.durumSec; suz();
-            }));
-        })();
-    </script>
 }
 
 <div class="ym ym-genis">
     <div class="ym-ust">
         <div>
             <h1>Raporlama</h1>
-            <p>Hastane bazında stok, tüketim ve "kaç ay yeter" analizi.</p>
+            <p>Girilen istatistikten aylık <b>kullanım raporu</b>. Gruptaki ürünlere girilmiş eski kayıtlar test grubuna sayılır.</p>
         </div>
-        @if (Model != null && Model.Rows.Count > 0)
-        {
-            <div class="ym-ust-sag">
-                <a class="ym-btn" asp-action="ExportExcel" asp-route-hospitalId="@Model.HospitalID"
-                   asp-route-startDate="@(Model.StartDate?.ToString("yyyy-MM-dd"))" asp-route-endDate="@(Model.EndDate?.ToString("yyyy-MM-dd"))">
-                    <i class="fe fe-download"></i> Excel
-                </a>
-                <a class="ym-btn" asp-action="ExportPdf" asp-route-hospitalId="@Model.HospitalID"
-                   asp-route-startDate="@(Model.StartDate?.ToString("yyyy-MM-dd"))" asp-route-endDate="@(Model.EndDate?.ToString("yyyy-MM-dd"))">
-                    <i class="fe fe-file-text"></i> PDF
-                </a>
-            </div>
-        }
+        <div class="ym-ust-sag">
+            <a class="ym-btn" asp-action="ExportExcel" asp-all-route-data="rota"><i class="fe fe-download"></i> Excel</a>
+            <a class="ym-btn ym-btn-sade" asp-action="SutKarsilastirma"><i class="fe fe-bar-chart-2"></i> SUT karşılaştırma</a>
+        </div>
     </div>
 
-    @if (TempData["Error"] is string hata) { <div class="ym-bildirim ym-bildirim-hata"><i class="fe fe-alert-circle"></i><span>@hata</span></div> }
-    @if (TempData["Warning"] is string uyari) { <div class="ym-bildirim ym-bildirim-uyari"><i class="fe fe-alert-triangle"></i><span>@uyari</span></div> }
-
-    @* ═══ HASTANE + DÖNEM ═══ *@
-    <form method="get" id="filtreForm" class="ym-kart ist-filtre">
-        <div class="ist-filtre-satir">
-            <div class="ist-alan ist-alan-genis">
-                <label class="ym-etiket-kucuk" for="hospitalSelect">Hastane</label>
-                <select name="hospitalId" class="ym-girdi" id="hospitalSelect" required>
-                    <option value="">Hastane seçin…</option>
-                    @foreach (var h in hospitals)
-                    {
-                        <option value="@h.Value" selected="@h.Selected">@h.Text</option>
-                    }
-                </select>
-            </div>
-
-            <div class="ist-alan">
-                <span class="ym-etiket-kucuk">Rapor türü</span>
-                <div class="ym-segment" role="radiogroup" aria-label="Rapor türü">
-                    <label><input type="radio" name="_mod" value="guncel" checked="@(!donemModu)" /><span>Güncel durum</span></label>
-                    <label><input type="radio" name="_mod" value="donem" checked="@donemModu" /><span>Dönem analizi</span></label>
-                </div>
-            </div>
+    <form method="get" class="ym-kart kr-filtre">
+        <label class="kr-alan">
+            <span>Hastane</span>
+            <select name="hastaneId" class="ym-girdi" onchange="this.form.submit()">
+                <option value="">Tüm hastaneler</option>
+                @foreach (var h in Model.Hastaneler)
+                {
+                    <option value="@h.Id" selected="@(h.Id == Model.HastaneID)">@h.Ad</option>
+                }
+            </select>
+        </label>
+        <label class="kr-alan">
+            <span>Test</span>
+            <select name="testId" class="ym-girdi" onchange="this.form.submit()">
+                <option value="">Tüm testler</option>
+                @foreach (var t in Model.Testler)
+                {
+                    <option value="@t.Id" selected="@(t.Id == Model.TestID)">@t.Ad</option>
+                }
+            </select>
+        </label>
+        <div class="kr-alan">
+            <span>Başlangıç</span>
+            <partial name="_AySecici" model='new AySecici { Ad = "bas", Secili = AySecici.Anahtar(Model.Baslangic), Ilk = ilkAy, OtomatikGonder = true, Etiket = "Başlangıç ayı" }' />
         </div>
-
-        <div class="ist-donem" id="donemAlani" hidden="@(!donemModu)">
-            <div class="ist-alan">
-                <label class="ym-etiket-kucuk" for="basAy">Başlangıç ayı</label>
-                <partial name="_AySecici" model='new AySecici { Ad = "startDate", Id = "basAy", Secili = startDate.HasValue ? AySecici.Anahtar(startDate.Value) : AySecici.Anahtar(gecenAy.AddMonths(-2)), Ilk = ilkAy, Son = buAy, Etiket = "Başlangıç ayı", Pasif = !donemModu }' />
-            </div>
-            <span class="ist-ok" aria-hidden="true">→</span>
-            <div class="ist-alan">
-                <label class="ym-etiket-kucuk" for="bitAy">Bitiş ayı</label>
-                <partial name="_AySecici" model='new AySecici { Ad = "endDate", Id = "bitAy", Secili = endDate.HasValue ? AySecici.Anahtar(endDate.Value) : AySecici.Anahtar(gecenAy), Ilk = ilkAy, Son = buAy, Etiket = "Bitiş ayı", Pasif = !donemModu }' />
-            </div>
-            <div class="ist-hizli" aria-label="Hızlı dönem">
-                <button type="button" class="ym-hizli" data-donem="1">Geçen ay</button>
-                <button type="button" class="ym-hizli" data-donem="3">Son 3 ay</button>
-                <button type="button" class="ym-hizli" data-donem="6">Son 6 ay</button>
-                <button type="button" class="ym-hizli" data-donem="12">Son 12 ay</button>
-                <button type="button" class="ym-hizli" data-donem="buyil">Bu yıl</button>
-                <button type="button" class="ym-hizli" data-donem="gecenyil">Geçen yıl</button>
-            </div>
-            <button type="submit" class="ym-btn ym-btn-ana ist-uygula"><i class="fe fe-check"></i> Raporu getir</button>
+        <div class="kr-alan">
+            <span>Bitiş</span>
+            <partial name="_AySecici" model='new AySecici { Ad = "bit", Secili = AySecici.Anahtar(Model.Bitis), Ilk = ilkAy, OtomatikGonder = true, Etiket = "Bitiş ayı" }' />
         </div>
-
-        <div class="ist-aciklama" id="aciklamaGuncel" hidden="@donemModu">
-            <i class="fe fe-info"></i>
-            <span><b>Stok</b> = bugüne kadar gönderilen − bugüne kadar kullanılan. <b>Kaç ay yeter</b>, geçen ayın (@AySecici.Yazi(gecenAy)) tüketimine göre hesaplanır.</span>
-        </div>
-        <div class="ist-aciklama" id="aciklamaDonem" hidden="@(!donemModu)">
-            <i class="fe fe-info"></i>
-            <span>Yalnızca seçilen aylardaki gönderim ve kullanım toplanır. <b>Kaç ay yeter</b> = dönem farkı ÷ dönemin aylık ortalama tüketimi. Gün seçmeye gerek yok, aylar baştan sona dahil edilir.</span>
+        <div class="kr-alan">
+            <span>Satırlar</span>
+            <div class="ym-segment" role="radiogroup" aria-label="Satırlar">
+                <label><input type="radio" name="gorunum" value="test" checked="@(!hastaneGorunum)" onchange="this.form.submit()" /><span><i class="fe fe-droplet"></i> Testler</span></label>
+                <label><input type="radio" name="gorunum" value="hastane" checked="@hastaneGorunum" onchange="this.form.submit()" /><span><i class="fe fe-home"></i> Hastaneler</span></label>
+            </div>
         </div>
     </form>
 
-    @if (Model == null)
+    @if (Model.Kirpildi)
     {
-        <div class="ym-kart ym-bos ist-bos">
-            <i class="fe fe-bar-chart-2"></i>
-            <div><b>Hastane seçin</b></div>
-            <div class="ym-soluk">O hastanenin test setindeki bütün testler tek tabloda listelenir.</div>
-        </div>
-        return;
+        <div class="ym-bildirim ym-bildirim-uyari" style="margin-bottom:1rem"><i class="fe fe-alert-triangle"></i><div>Rapor en fazla 24 ay gösterir; başlangıç @Model.Baslangic.ToString("MMMM yyyy", tr) olarak alındı.</div></div>
     }
 
-    @if (Model.Rows.Count == 0)
-    {
-        <div class="ym-kart ym-bos ist-bos">
-            <i class="fe fe-alert-triangle"></i>
-            <div><b>Bu hastanede aktif test yok</b></div>
-            <div class="ym-soluk">Önce <a asp-action="Index" asp-controller="HospitalTestSet">Hastane Test Seti</a> ekranından testleri aktif edin.</div>
-        </div>
-        return;
-    }
-
-    @* ═══ ÖZET ═══ *@
-    <div class="ist-baslik-satir">
-        <div>
-            <div class="ist-hastane">@Model.HospitalName</div>
-            <div class="ym-soluk">
-                @if (donem) { <span><i class="fe fe-calendar"></i> Dönem: <b>@Model.ReferenceMonthLabel</b></span> }
-                else { <span><i class="fe fe-calendar"></i> Güncel stok · tüketim referansı <b>@Model.ReferenceMonthLabel</b></span> }
-            </div>
-        </div>
+    <div class="ym-izgara ym-izgara-4" style="margin:1rem 0">
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Toplam kullanım</div><div class="ym-kpi-deger">@N(Model.Toplam)</div><div class="ym-kpi-alt">@Model.Aylar.Count ay · @Kapsam()</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Aylık ortalama</div><div class="ym-kpi-deger">@N(Model.AylikOrtalama)</div><div class="ym-kpi-alt">veri girilen @Model.VeriOlanAy ay üzerinden</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">@(hastaneGorunum ? "Hastane" : "Test")</div><div class="ym-kpi-deger">@Model.Satirlar.Count</div><div class="ym-kpi-alt">kullanımı olan</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Veri giren hastane</div><div class="ym-kpi-deger">@Model.HastaneSayisi</div><div class="ym-kpi-alt">seçili dönemde</div></div>
     </div>
 
-    <div class="ym-izgara ym-izgara-4 ist-kpiler">
-        <button type="button" class="ym-kart ym-kpi ist-kpi" data-durum-sec="all">
-            <div class="ym-kpi-ad">Toplam test</div><div class="ym-kpi-deger">@Model.ToplamTest</div>
-            @if (Model.VeriYokSayi > 0) { <div class="ym-kpi-alt">@Model.VeriYokSayi testte veri yok</div> }
-        </button>
-        <button type="button" class="ym-kart ym-kpi ist-kpi ist-kpi-tehlike" data-durum-sec="kritik">
-            <div class="ym-kpi-ad">Kritik</div><div class="ym-kpi-deger">@Model.KritikSayi</div><div class="ym-kpi-alt">hemen sipariş</div>
-        </button>
-        <button type="button" class="ym-kart ym-kpi ist-kpi ist-kpi-uyari" data-durum-sec="uyari">
-            <div class="ym-kpi-ad">Uyarı</div><div class="ym-kpi-deger">@Model.UyariSayi</div><div class="ym-kpi-alt">yakında azalacak</div>
-        </button>
-        <button type="button" class="ym-kart ym-kpi ist-kpi ist-kpi-ok" data-durum-sec="iyi">
-            <div class="ym-kpi-ad">İyi durumda</div><div class="ym-kpi-deger">@Model.IyiSayi</div><div class="ym-kpi-alt">yeterli stok</div>
-        </button>
-    </div>
-
-    @* ═══ TABLO ═══ *@
     <div class="ym-kart">
-        <div class="ym-arac">
-            <div class="ist-ara">
-                <i class="fe fe-search"></i>
-                <input id="q" class="ym-girdi" placeholder="Test adı veya stok kodu…" autocomplete="off">
-            </div>
-            <select id="filterDurum" class="ym-girdi ist-sec" aria-label="Durum">
-                <option value="all">Tüm durumlar</option>
-                <option value="kritik">Kritik</option>
-                <option value="uyari">Uyarı</option>
-                <option value="iyi">İyi</option>
-                <option value="veriyok">Veri yok</option>
-            </select>
-            <select id="filterTip" class="ym-girdi ist-sec" aria-label="Tip">
-                <option value="all">Tüm tipler</option>
-                <option value="adet">Adet</option>
-                <option value="kutu">Kutu</option>
-            </select>
-            <select id="filterKategori" class="ym-girdi ist-sec" aria-label="Kategori">
-                <option value="">Tüm kategoriler</option>
-                @foreach (var k in Model.Rows.Where(r => !string.IsNullOrEmpty(r.Kategori)).Select(r => r.Kategori!).Distinct().OrderBy(x => x))
-                {
-                    <option value="@k">@k</option>
-                }
-            </select>
-            <select id="filterPlatform" class="ym-girdi ist-sec" aria-label="Platform">
-                <option value="">Tüm platformlar</option>
-                @foreach (var p in Model.Rows.Where(r => !string.IsNullOrEmpty(r.Platform)).Select(r => r.Platform!).Distinct().OrderBy(x => x))
-                {
-                    <option value="@p">@p</option>
-                }
-            </select>
-            <span class="ym-soluk ist-sayac" id="sayac">@Model.Rows.Count test</span>
+        <div class="ym-kart-baslik">
+            <h2>@(hastaneGorunum ? "Hastanelere göre" : "Testlere göre") aylık kullanım</h2>
+            <span class="ym-soluk tg-kucuk ym-sag" style="margin-left:auto">@Model.Baslangic.ToString("MMMM yyyy", tr) – @Model.Bitis.ToString("MMMM yyyy", tr)</span>
         </div>
-
-        <div class="ym-tablo-kap ist-tablo-kap">
-            <table class="ym-tablo ist-tablo" id="tbl">
-                <thead>
-                    <tr>
-                        <th>Test</th>
-                        <th>Kategori · Platform</th>
-                        <th class="ym-sayi-h">@(donem ? "Dönemde gönderilen" : "Toplam gönderilen")</th>
-                        <th class="ym-sayi-h">@(donem ? "Dönemde kullanılan" : "Toplam kullanılan")</th>
-                        <th class="ym-sayi-h">@(donem ? "Dönem farkı" : "Stok")</th>
-                        <th class="ym-sayi-h">@(donem ? "Aylık ort. tüketim" : "Geçen ay tüketim")</th>
-                        <th class="ym-sayi-h">Kaç ay yeter</th>
-                        <th>Durum</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var r in Model.Rows)
-                    {
-                        var stokSinif = r.Stok > 0 ? "" : r.Stok == 0 ? "ym-soluk" : "ist-eksi";
-                        <tr data-testname="@((r.TestName ?? "").ToLowerInvariant())"
-                            data-sutcode="@((r.SutCode ?? "").ToLowerInvariant())"
-                            data-tip="@r.GirisTipi.ToString().ToLowerInvariant()"
-                            data-durum="@r.Durum.ToString().ToLowerInvariant()"
-                            data-kategori="@(r.Kategori ?? "")"
-                            data-platform="@(r.Platform ?? "")"
-                            class="ist-satir-@r.Durum.ToString().ToLowerInvariant()">
-                            <td>
-                                <div class="ist-test">@r.TestName</div>
-                                @if (!string.IsNullOrWhiteSpace(r.SutCode)) { <span class="ym-kod">@r.SutCode</span> }
-                                @if (r.GirisTipi == TestGirisTipi.Kutu) { <span class="ym-cip ist-kutu-cip" title="Kutu ile takip edilir">Kutu</span> }
-                            </td>
-                            <td class="ist-kucuk">
-                                @(r.Kategori ?? "—")
-                                @if (!string.IsNullOrWhiteSpace(r.Platform)) { <div class="ym-soluk">@r.Platform</div> }
-                            </td>
-                            <td class="ym-sayi-h">@r.ToplamGonderilen.ToString("N0", tr)</td>
-                            <td class="ym-sayi-h">@r.ToplamKullanilan.ToString("N0", tr)</td>
-                            <td class="ym-sayi-h">
-                                <b class="@stokSinif">@r.Stok.ToString("N0", tr)</b>
-                                @if (r.StokKutu.HasValue && r.Stok > 0) { <div class="ym-soluk ist-kucuk">≈ @r.StokKutu.Value.ToString("N1", tr) kutu</div> }
-                            </td>
-                            <td class="ym-sayi-h">@(r.GecenAyTuketim > 0 ? r.GecenAyTuketim.ToString("N0", tr) : "—")</td>
-                            <td class="ym-sayi-h">
-                                @if (r.KacAyYeter.HasValue) { <b class="ist-kacay">@r.KacAyYeter.Value.ToString("N1", tr)</b><span class="ym-soluk"> ay</span> }
-                                else { <span class="ym-soluk">—</span> }
-                            </td>
-                            <td><span class="ym-durum @DurumSinif(r.Durum)"><i class="fe @DurumIkon(r.Durum)"></i>@r.DurumText</span></td>
+        @if (Model.Satirlar.Count == 0)
+        {
+            <div class="ym-bos"><i class="fe fe-bar-chart-2"></i><div>Bu seçimde girilmiş istatistik yok.</div></div>
+        }
+        else
+        {
+            <div class="ym-tablo-kap kr-kap">
+                <table class="ym-tablo kr-tablo">
+                    <thead>
+                        <tr>
+                            <th class="kr-ad">@(hastaneGorunum ? "Hastane" : "Test")</th>
+                            @foreach (var a in Model.Aylar)
+                            {
+                                <th class="ym-sayi-h">@AyKisa(a)</th>
+                            }
+                            <th class="ym-sayi-h kr-toplam">Toplam</th>
+                            <th class="ym-sayi-h">Ort./ay</th>
+                            <th class="ym-sayi-h" title="Son ayın önceki aya göre değişimi">Son ay</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
-            <div class="ym-bos" id="bosSonuc" hidden>Bu süzgeçle test yok.</div>
-        </div>
+                    </thead>
+                    <tbody>
+                        @foreach (var s in Model.Satirlar)
+                        {
+                            var link = hastaneGorunum
+                                ? Url.Action("Index", new { hastaneId = s.Id, testId = Model.TestID, bas = rota["bas"], bit = rota["bit"], gorunum = "test" })
+                                : Url.Action("Index", new { hastaneId = Model.HastaneID, testId = s.Id, bas = rota["bas"], bit = rota["bit"], gorunum = "hastane" });
+                            <tr>
+                                <td class="kr-ad">
+                                    <a href="@link" title="@(hastaneGorunum ? "Bu hastanenin testleri" : "Bu testi kullanan hastaneler")">@s.Ad</a>
+                                    @if (s.Alt != null)
+                                    {
+                                        <div class="tg-kucuk ym-soluk">@s.Alt</div>
+                                    }
+                                </td>
+                                @foreach (var v in s.Aylik)
+                                {
+                                    var oran = enBuyuk == 0 ? 0 : v * 100.0 / enBuyuk;
+                                    <td class="ym-sayi-h kr-hucre @(v == 0 ? "kr-bos" : "")" style="--kr-yogun:@((oran / 100 * 0.22).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture))">@(v == 0 ? "·" : v.ToString("N0", tr))</td>
+                                }
+                                <td class="ym-sayi-h kr-toplam">@s.Toplam.ToString("N0", tr)</td>
+                                <td class="ym-sayi-h ym-soluk">@N(s.Ortalama)</td>
+                                <td class="ym-sayi-h">
+                                    @if (s.SonDegisim is int d)
+                                    {
+                                        <span class="@(d > 0 ? "isd-yukari" : d < 0 ? "isd-asagi" : "ym-soluk")">@(d > 0 ? "+" : "")@d%</span>
+                                    }
+                                    else
+                                    {
+
+                                        <span class="ym-soluk">—</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th class="kr-ad">Toplam</th>
+                            @foreach (var v in Model.AyToplamlari)
+                            {
+                                <th class="ym-sayi-h">@(v == 0 ? "·" : v.ToString("N0", tr))</th>
+                            }
+                            <th class="ym-sayi-h kr-toplam">@Model.Toplam.ToString("N0", tr)</th>
+                            <th class="ym-sayi-h">@N(Model.AylikOrtalama)</th>
+                            <th></th>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            <div class="ym-soluk tg-kucuk" style="padding:.6rem 1.25rem">Hücre rengi kullanım yoğunluğunu gösterir; "·" o ay veri girilmediği anlamına gelir. Satır adına tıklayınca kırılımı açılır.</div>
+        }
     </div>
 </div>

@@ -20,5 +20,13 @@ namespace CRMOzem.Core.ViewModels
 
         public bool IsActive { get; set; }
         public bool IsLinked { get; set; }
+
+        /// <summary>"grup" (test grubu), "grupsuz" (gruba alınmamış reaktif) ya da "diger" (sarf, kalibratör, kontrol).</summary>
+        public string Tur { get; set; } = "grupsuz";
+        /// <summary>Gruptaki ürünlerin referansları (grupsuz reaktifte kendi kodu).</summary>
+        public List<string> Referanslar { get; set; } = new();
+        public List<string> Platformlar { get; set; } = new();
+        /// <summary>Bu hastanede bu teste girilen son istatistik ayı.</summary>
+        public DateTime? SonIstatistik { get; set; }
     }
 }

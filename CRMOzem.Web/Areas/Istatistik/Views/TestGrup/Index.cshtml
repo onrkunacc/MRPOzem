@@ -1,0 +1,391 @@
+@model CRMOzem.Core.ViewModels.TgSayfaVm
+@using CRMOzem.Core.ViewModels
+@{
+    ViewData["Title"] = "Test Grupları";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    var serbest = Model.Oneriler.SelectMany(o => o.Urunler).Concat(Model.Tekil)
+                       .GroupBy(u => u.TestID).Select(g => g.First())
+                       .OrderBy(u => u.TestName, StringComparer.Create(tr, true)).ToList();
+    var benzerUrunSayisi = Model.Benzerler.Sum(b => b.Urunler.Count);
+    var urunSayisi = Model.Gruplar.Sum(g => g.Urunler.Count);
+    var aramaVar = Model.Ara != null;
+}
+
+@functions {
+    void UrunSatiri(TgUrunVm u)
+    {
+        <span class="tg-urun-ad">@u.TestName</span>
+        @if (!string.IsNullOrEmpty(u.Referans))
+        {
+            <span class="tg-ref">@u.Referans</span>
+        }
+        <span class="tg-alt">
+            @(u.Platform ?? "platform yok")@(u.KutuBasinaAdet.HasValue ? " · kutu " + u.KutuBasinaAdet.Value.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) + " test" : "")
+            @if (u.IstatistikSatir > 0)
+            {
+                <span> · <b>@u.IstatistikSatir</b> istatistik satırı</span>
+            }
+        </span>
+    }
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <h1>Test Grupları</h1>
+            <p>İstatistik teste girilir (ör. <b>TSH</b>); o testin Alinity/Architect, büyük/küçük kutu ürünleri altında toplanır.</p>
+        </div>
+        <div class="ym-ust-sag">
+            <form method="get" class="ym-ara" style="min-width:280px">
+                <i class="fe fe-search"></i>
+                <input type="search" name="ara" value="@Model.Ara" class="ym-girdi" placeholder="Test adı ya da referans ara…" />
+            </form>
+        </div>
+    </div>
+
+    <div class="ym-izgara ym-izgara-4" style="margin-bottom:1rem">
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Grup</div><div class="ym-kpi-deger">@Model.Gruplar.Count</div><div class="ym-kpi-alt">@urunSayisi ürün bağlı</div></div>
+        <div class="ym-kart ym-kpi @(Model.Oneriler.Count > 0 ? "ym-uyari-kart" : "")"><div class="ym-kpi-ad">Önerilen grup</div><div class="ym-kpi-deger">@Model.Oneriler.Count</div><div class="ym-kpi-alt">aynı adlı reaktifler</div></div>
+        <div class="ym-kart ym-kpi @(benzerUrunSayisi > 0 ? "ym-uyari-kart" : "")"><div class="ym-kpi-ad">Olası eşleşme</div><div class="ym-kpi-deger">@benzerUrunSayisi</div><div class="ym-kpi-alt">bir gruba benzeyen ürün</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Gruplanmamış reaktif</div><div class="ym-kpi-deger">@Model.Tekil.Count</div><div class="ym-kpi-alt">kendi adıyla istatistik alır</div></div>
+    </div>
+
+    @* ═══════════════ 1) Önerilen gruplar ═══════════════ *@
+    @if (Model.Oneriler.Count > 0)
+    {
+        <details class="ym-kart tg-bolum" data-bolum="oneri" open>
+            <summary class="tg-bolum-bas">
+                <i class="fe fe-chevron-right tg-ok"></i>
+                <h2>Önerilen gruplar</h2>
+                <span class="ym-cip">@Model.Oneriler.Count</span>
+                <span class="ym-soluk tg-kucuk tg-bolum-not">Aynı adlı ürünler; işaretle ve tek seferde gruba al.</span>
+            </summary>
+            <form method="post" asp-action="TopluOnizle" class="tg-toplu-form" data-tur="oneri">
+                @Html.AntiForgeryToken()
+                <div class="tg-arac">
+                    <label class="tg-hepsi"><input type="checkbox" class="tg-hepsi-kutu" checked /> Tümünü seç</label>
+                    <span class="ym-soluk tg-kucuk">Adı düzeltebilir, girmeyecek ürünün işaretini kaldırabilirsin.</span>
+                    <button type="submit" class="ym-btn ym-btn-ana ym-btn-kucuk tg-toplu-btn">
+                        <i class="fe fe-layers"></i> <span>Seçilenleri gruba al (<span class="tg-sayac">@Model.Oneriler.Count</span>)</span>
+                    </button>
+                </div>
+                @for (var i = 0; i < Model.Oneriler.Count; i++)
+                {
+                    var o = Model.Oneriler[i];
+                    <div class="tg-oneri">
+                        <div class="tg-oneri-bas">
+                            <input type="checkbox" class="tg-sec" name="Gruplar[@i].Secili" value="true" checked aria-label="@o.Ad önerisini dahil et" />
+                            @if (o.AnaTestID.HasValue)
+                            {
+                                <input type="hidden" name="Gruplar[@i].AnaTestID" value="@o.AnaTestID" />
+                                <input type="hidden" name="Gruplar[@i].Ad" value="@o.Ad" />
+                                <div><span class="tg-grup-ad">@o.Ad</span> <span class="ym-soluk tg-kucuk">mevcut gruba eklenecek</span></div>
+                            }
+                            else
+                            {
+                                <input name="Gruplar[@i].Ad" value="@o.Ad" class="ym-girdi tg-ad-girdi" maxlength="100" aria-label="İstatistik testi adı" />
+                            }
+                        </div>
+                        <div class="tg-urunler">
+                            @foreach (var u in o.Urunler)
+                            {
+                                <label class="tg-urun">
+                                    <input type="checkbox" name="Gruplar[@i].UrunIdler" value="@u.TestID" checked />
+                                    <span>@{
+                                        UrunSatiri(u);
+                                    }
+                                </span>
+                            </label>
+                        }
+                    </div>
+                </div>
+            }
+        </form>
+    </details>
+}
+
+@* ═══════════════ 2) Gruplar ═══════════════ *@
+<details class="ym-kart tg-bolum" data-bolum="grup" @(Model.Oneriler.Count == 0 || aramaVar ? "open" : "")>
+    <summary class="tg-bolum-bas">
+        <i class="fe fe-chevron-right tg-ok"></i>
+        <h2>Gruplar</h2>
+        <span class="ym-cip">@Model.Gruplar.Count</span>
+        <span class="ym-soluk tg-kucuk tg-bolum-not">@urunSayisi ürün · satıra tıklayınca ürünleri açılır</span>
+    </summary>
+    @if (Model.Gruplar.Count == 0)
+    {
+        <div class="ym-bos"><i class="fe fe-layers"></i><div>Henüz grup yok. Önerilerden başlayabilirsin.</div></div>
+    }
+    else
+    {
+        <div class="tg-arac">
+            <div class="ym-ara tg-suz">
+                <i class="fe fe-filter"></i>
+                <input type="search" class="ym-girdi" placeholder="Bu listede süz…" data-suz="#tg-grup-liste" aria-label="Grupları süz" />
+            </div>
+            <button type="button" class="ym-btn ym-btn-sade ym-btn-kucuk" data-hepsini-ac="#tg-grup-liste">Hepsini aç</button>
+        </div>
+        <div class="tg-grup-liste" id="tg-grup-liste">
+            <div class="tg-g-satir tg-g-baslik" aria-hidden="true">
+                <span></span><span>İstatistik testi</span><span>Ürünler</span><span class="tg-sag">SUT</span><span class="tg-sag">İstatistik</span>
+            </div>
+            @foreach (var g in Model.Gruplar)
+            {
+                var araMetni = (g.Ad + " " + string.Join(" ", g.Urunler.Select(u => u.TestName + " " + u.Referans))).ToLower(tr);
+                <details class="tg-g" id="grup-@g.AnaTestID" data-ara="@araMetni">
+                    <summary class="tg-g-satir">
+                        <i class="fe fe-chevron-right tg-ok"></i>
+                        <span class="tg-g-ad">
+                            @g.Ad
+                            <span class="ym-soluk tg-kucuk">@g.Urunler.Count ürün</span>
+                        </span>
+                        <span class="tg-refler">
+                            @if (g.Urunler.Count == 0)
+                            {
+                                <span class="tg-uyari-yazi">ürün yok</span>
+                            }
+                            @foreach (var u in g.Urunler.Take(4))
+                            {
+                                <span class="tg-ref" title="@u.TestName · @u.Platform">@(u.Referans ?? u.TestName)</span>
+                            }
+                            @if (g.Urunler.Count > 4)
+                            {
+                                <span class="ym-soluk tg-kucuk">+@(g.Urunler.Count - 4)</span>
+                            }
+                        </span>
+                        <span class="tg-sag tg-kucuk">
+                            @if (!string.IsNullOrEmpty(g.SgkSutKodu))
+                            {
+                                <span class="tg-kod">@g.SgkSutKodu</span>
+                                @if (g.SutPuani.HasValue)
+                                {
+                                    <span class="ym-soluk"> · @g.SutPuani.Value.ToString("N2", tr)</span>
+                                }
+                            }
+                            else
+                            {
+                                <span class="ym-soluk">—</span>
+                            }
+                        </span>
+                        <span class="tg-sag tg-kucuk ym-soluk">
+                            @if (g.HastaneSayisi > 0)
+                            {
+                                <span>@g.HastaneSayisi hastane</span>
+                                @if (g.SonIstatistikAyi.HasValue)
+                                {
+                                    <span> · @g.SonIstatistikAyi.Value.ToString("MMM yy", tr)</span>
+                                }
+                            }
+                            else
+                            {
+                                <span>—</span>
+                            }
+                        </span>
+                    </summary>
+                    <div class="tg-g-ic">
+                        <div class="tg-g-arac">
+                            <form method="post" asp-action="AdDegistir" asp-route-id="@g.AnaTestID" class="tg-ad-form">
+                                @Html.AntiForgeryToken()
+                                <input name="ad" value="@g.Ad" class="ym-girdi tg-ad-girdi" maxlength="100" aria-label="Grup adı" />
+                                <button type="submit" class="ym-btn ym-btn-kucuk ym-btn-sade" title="Adı kaydet"><i class="fe fe-check"></i> Adı kaydet</button>
+                            </form>
+                            <form method="post" asp-action="Onizle" class="tg-ekle-form">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="AnaTestID" value="@g.AnaTestID" />
+                                <input type="hidden" name="Ad" value="@g.Ad" />
+                                <select name="UrunIdler" class="ym-girdi" aria-label="Eklenecek ürün" required>
+                                    <option value="">Ürün ekle…</option>
+                                    @foreach (var u in serbest)
+                                    {
+                                        <option value="@u.TestID">@u.TestName @(string.IsNullOrEmpty(u.Referans) ? "" : "· " + u.Referans) @(string.IsNullOrEmpty(u.Platform) ? "" : "· " + u.Platform)</option>
+                                    }
+                                </select>
+                                <button type="submit" class="ym-btn ym-btn-kucuk"><i class="fe fe-plus"></i> Ekle</button>
+                            </form>
+                        </div>
+                        @if (g.Urunler.Count == 0)
+                        {
+                            <div class="ym-soluk tg-kucuk">Altında ürün yok; sayımı ve siparişi gelmez.</div>
+                        }
+                        else
+                        {
+                            <div class="tg-urunler tg-urunler-ic">
+                                @foreach (var u in g.Urunler)
+                                {
+                                    <div class="tg-urun">
+                                        <span>@{
+                                            UrunSatiri(u);
+                                        }
+                                    </span>
+                                    <form method="post" asp-action="GruptanCikar" asp-route-id="@u.TestID" style="margin-left:auto"
+                                          onsubmit="return confirm('@u.TestName gruptan çıkarılsın mı? Daha önce taşınan istatistik grupta kalır.');">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="tg-cikar" title="Gruptan çıkar"><i class="fe fe-x"></i></button>
+                                    </form>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </details>
+        }
+        <div class="ym-bos tg-suz-bos" hidden>Eşleşen grup yok.</div>
+    </div>
+}
+</details>
+
+@* ═══════════════ 3) Gruplanmamış reaktifler ═══════════════ *@
+<details class="ym-kart tg-bolum" data-bolum="tekil" @(aramaVar || (Model.Oneriler.Count == 0 && Model.Benzerler.Count > 0) ? "open" : "")>
+    <summary class="tg-bolum-bas">
+        <i class="fe fe-chevron-right tg-ok"></i>
+        <h2>Gruplanmamış reaktifler</h2>
+        <span class="ym-cip">@Model.Tekil.Count</span>
+        @if (benzerUrunSayisi > 0)
+        {
+            <span class="ym-cip tg-cip-uyari">@benzerUrunSayisi olası eşleşme</span>
+        }
+        <span class="ym-soluk tg-kucuk tg-bolum-not">Bir gruba ekle ya da yeni grup kur</span>
+    </summary>
+
+    @if (Model.Benzerler.Count > 0)
+    {
+        <form method="post" asp-action="TopluOnizle" class="tg-toplu-form tg-benzer" data-tur="benzer">
+            @Html.AntiForgeryToken()
+            <div class="tg-arac">
+                <div>
+                    <b>Bu gruplara dahil edilsin mi?</b>
+                    <div class="ym-soluk tg-kucuk">Adı bir grubun adını içeriyor. Uygun olanları işaretle; işaretlemediklerin yerinde kalır.</div>
+                </div>
+                <label class="tg-hepsi"><input type="checkbox" class="tg-hepsi-kutu" /> Tümü</label>
+                <button type="submit" class="ym-btn ym-btn-ana ym-btn-kucuk tg-toplu-btn" disabled>
+                    <i class="fe fe-plus"></i> <span>Seçilenleri gruplara ekle (<span class="tg-sayac">0</span>)</span>
+                </button>
+            </div>
+            @for (var i = 0; i < Model.Benzerler.Count; i++)
+            {
+                var b = Model.Benzerler[i];
+                <div class="tg-oneri tg-soru">
+                    <input type="hidden" name="Gruplar[@i].Secili" value="true" />
+                    <input type="hidden" name="Gruplar[@i].AnaTestID" value="@b.AnaTestID" />
+                    <input type="hidden" name="Gruplar[@i].Ad" value="@b.Ad" />
+                    <div class="tg-soru-bas"><b>@b.Ad</b> grubuna dahil edilsin mi?</div>
+                    <div class="tg-urunler">
+                        @foreach (var u in b.Urunler)
+                        {
+                            <label class="tg-urun">
+                                <input type="checkbox" class="tg-sec" name="Gruplar[@i].UrunIdler" value="@u.TestID" />
+                                <span>@{
+                                    UrunSatiri(u);
+                                }
+                            </span>
+                        </label>
+                    }
+                </div>
+            </div>
+        }
+    </form>
+}
+
+@if (Model.Tekil.Count == 0)
+{
+    <div class="ym-bos">Gruplanmamış reaktif yok.</div>
+}
+else
+{
+    <form method="post" asp-action="Onizle">
+        @Html.AntiForgeryToken()
+        <div class="tg-arac">
+            <div><b>Yeni grup kur</b><div class="ym-soluk tg-kucuk">İşaretleyip ad ver (tek ürün de olur).</div></div>
+            <input name="Ad" class="ym-girdi tg-ad-girdi" maxlength="100" placeholder="Grup adı, ör. TSH" aria-label="Yeni grup adı" />
+            <div class="ym-ara tg-suz">
+                <i class="fe fe-filter"></i>
+                <input type="search" class="ym-girdi" placeholder="Süz…" data-suz="#tg-tekil-liste" aria-label="Reaktifleri süz" />
+            </div>
+            <button type="submit" class="ym-btn ym-btn-kucuk"><i class="fe fe-eye"></i> Seçilenleri önizle</button>
+        </div>
+        <div class="tg-urunler tg-tekil" id="tg-tekil-liste">
+            @foreach (var u in Model.Tekil)
+            {
+                <label class="tg-urun" data-ara="@((u.TestName + " " + u.Referans).ToLower(tr))">
+                    <input type="checkbox" name="UrunIdler" value="@u.TestID" />
+                    <span>@{
+                        UrunSatiri(u);
+                    }
+                </span>
+            </label>
+        }
+        <div class="ym-bos tg-suz-bos" hidden>Eşleşen reaktif yok.</div>
+    </div>
+</form>
+        }
+</details>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            function kucuk(s) { return (s || '').toLocaleLowerCase('tr-TR'); }
+
+            // Bölümlerin açık/kapalı hali tarayıcıda hatırlanır (arama yapılmışsa sunucunun seçtiği hal geçerli)
+            var aramaVar = @(aramaVar ? "true" : "false");
+            document.querySelectorAll('.tg-bolum[data-bolum]').forEach(function (d) {
+                var anahtar = 'tg-bolum-' + d.dataset.bolum;
+                try {
+                    var v = localStorage.getItem(anahtar);
+                    if (!aramaVar && v !== null) d.open = v === '1';
+                } catch (e) { }
+                d.addEventListener('toggle', function () { try { localStorage.setItem(anahtar, d.open ? '1' : '0'); } catch (e) { } });
+            });
+
+            // Liste içi süzgeç
+            document.querySelectorAll('[data-suz]').forEach(function (inp) {
+                var liste = document.querySelector(inp.dataset.suz);
+                if (!liste) return;
+                var ogeler = liste.querySelectorAll('[data-ara]'), bos = liste.querySelector('.tg-suz-bos');
+                inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+                inp.addEventListener('input', function () {
+                    var q = kucuk(inp.value.trim()), n = 0;
+                    ogeler.forEach(function (o) { var g = !q || kucuk(o.dataset.ara).indexOf(q) >= 0; o.hidden = !g; if (g) n++; });
+                    if (bos) bos.hidden = n > 0;
+                });
+            });
+
+            document.querySelectorAll('[data-hepsini-ac]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var l = document.querySelectorAll(b.dataset.hepsiniAc + ' details.tg-g:not([hidden])');
+                    var ac = Array.prototype.some.call(l, function (d) { return !d.open; });
+                    l.forEach(function (d) { d.open = ac; });
+                    b.textContent = ac ? 'Hepsini kapat' : 'Hepsini aç';
+                });
+            });
+
+            // Toplu formlar: öneriler (satır seçimi) ve olası eşleşmeler (ürün seçimi)
+            document.querySelectorAll('.tg-toplu-form').forEach(function (form) {
+                var hepsi = form.querySelector('.tg-hepsi-kutu'), sayac = form.querySelector('.tg-sayac'),
+                    btn = form.querySelector('.tg-toplu-btn'), secler = form.querySelectorAll('.tg-sec'),
+                    oneri = form.dataset.tur === 'oneri';
+                function guncelle() {
+                    var n = 0;
+                    secler.forEach(function (c) {
+                        if (oneri) c.closest('.tg-oneri').classList.toggle('tg-kapali', !c.checked);
+                        if (c.checked) n++;
+                    });
+                    sayac.textContent = n;
+                    btn.disabled = n === 0;
+                    hepsi.checked = n === secler.length;
+                    hepsi.indeterminate = n > 0 && n < secler.length;
+                }
+                hepsi.addEventListener('change', function () { secler.forEach(function (c) { c.checked = hepsi.checked; }); guncelle(); });
+                secler.forEach(function (c) { c.addEventListener('change', guncelle); });
+                guncelle();
+            });
+
+            // Bağlantıyla gelinen grubu aç (#grup-12)
+            if (location.hash.indexOf('#grup-') === 0) {
+                var g = document.querySelector(location.hash);
+                if (g) { g.open = true; var b = g.closest('.tg-bolum'); if (b) b.open = true; g.scrollIntoView({ block: 'center' }); }
+            }
+        })();
+    </script>
+}

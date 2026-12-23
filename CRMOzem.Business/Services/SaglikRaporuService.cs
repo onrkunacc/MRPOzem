@@ -35,7 +35,8 @@ namespace CRMOzem.Business.Services
             vm.Kontroller.Add(await K08_KullanimGirisiGeride(ct));
             vm.Kontroller.Add(await K09_BenzerlikleEslesenler(ct));
             vm.Kontroller.Add(await K10_SayimdanEklenenTestler(ct));
-            vm.Kontroller.Add(await K11_GonderimKullanimBirimi(ct));
+            // K11 (gönderim–kullanım birimi) kapalı: gönderim stok hesabına girmiyor.
+            vm.Kontroller.Add(await K12_GruplanmamisTestler(ct));
 
             return vm;
         }
@@ -106,8 +107,8 @@ namespace CRMOzem.Business.Services
                 Kod = "K02",
                 Kategori = "Hesaplama",
                 Baslik = "Negatif güncel stok",
-                Aciklama = "Bekleyen siparişlerde hesaplanan stok (sayım + gönderim − kullanım) eksi çıkan kalemler. Kâğıt üzerinde olmayan ürün kullanılmış görünüyor.",
-                CozumOnerisi = "Hastanenin gönderim kayıtlarını ve İstatistik (kullanım) girişlerini karşılaştırın: ya bir gönderim kaydı eksik ya da kullanım fazla girilmiş. Raporlama ekranında hastanenin gönderim–kullanım dengesine bakabilirsiniz.",
+                Aciklama = "Bekleyen siparişlerde kalan (sayım − sayımdan sonraki kullanım) eksi çıkan kalemler: sayımdan sonra ürün gelmiş ya da kullanım fazla girilmiş.",
+                CozumOnerisi = "Hastanenin yeni sayımını bekleyin ya da İstatistik girişlerini kontrol edin. Yeni sayım gelince kalan kendiliğinden düzelir.",
                 AksiyonUrl = "/Lojistik/Rapor",
                 AksiyonText = "Raporlama"
             };
@@ -594,7 +595,7 @@ namespace CRMOzem.Business.Services
                 Kod = "K10",
                 Kategori = "Eşleştirme",
                 Baslik = "Sayımdan kataloğa eklenen testler",
-                Aciklama = "Katalogda bulunamadığı için sayım alınırken Testler listesine kendiliğinden eklenen reaktifler. Stok hesabına girerler; kullanım (istatistik) girişleri yoksa tüketimleri gönderimden tahmin edilir.",
+                Aciklama = "Katalogda bulunamadığı için sayım alınırken Testler listesine kendiliğinden eklenen reaktifler. Stok hesabına girerler; aynı testin başka ürünüyle birlikte Test Grupları ekranında gruplanmalıdır.",
                 CozumOnerisi = "Testler listesinde \"Sayımdan eklendi\" kategorisindeki kayıtları gözden geçirin: adı ve kategoriyi düzenleyin. Aynı test listede başka bir adla zaten varsa yenisini silip eski testin referans kodunu düzeltmek daha doğrudur.",
                 AksiyonUrl = "/Istatistik/Test/Index",
                 AksiyonText = "Testler listesi"
@@ -621,6 +622,33 @@ namespace CRMOzem.Business.Services
                     .ToList();
             }
 
+            k.SureMs = sw.ElapsedMilliseconds;
+            return k;
+        }
+
+        // ═══════════════════════════════════════════════════════════
+        //  K12 — Aynı testin gruplanmamış ürünleri (Test Grupları önerisi)
+        // ═══════════════════════════════════════════════════════════
+        private async Task<SaglikKontrolVm> K12_GruplanmamisTestler(CancellationToken ct)
+        {
+            var sw = Stopwatch.StartNew();
+            var k = new SaglikKontrolVm
+            {
+                Kod = "K12",
+                Kategori = "Eşleştirme",
+                Baslik = "Aynı testin gruplanmamış ürünleri",
+                Aciklama = "Aynı adlı (farklı platform ya da kutu) reaktifler bir istatistik testine bağlanmamış. Gruplanmadıkça istatistik ürün ürün girilir ve sayım − kullanım ürün bazında hesaplanır.",
+                CozumOnerisi = "Test Grupları ekranında önerilen grupları kontrol edip gruba alın.",
+                AksiyonUrl = "/Istatistik/TestGrup",
+                AksiyonText = "Test Grupları"
+            };
+
+            var sayfa = await new TestGrupService(_db).SayfaAsync(null, ct);
+            k.BulguAdeti = sayfa.Oneriler.Count;
+            k.Durum = sayfa.Oneriler.Count == 0 ? KontrolDurumu.Gecti : KontrolDurumu.Dikkat;
+            k.BulguDetaylar = sayfa.Oneriler.Take(60)
+                .Select(o => $"{o.Ad}: " + string.Join(", ", o.Urunler.Select(u => string.IsNullOrEmpty(u.Referans) ? u.TestName : $"{u.TestName} ({u.Referans})")))
+                .ToList();
             k.SureMs = sw.ElapsedMilliseconds;
             return k;
         }

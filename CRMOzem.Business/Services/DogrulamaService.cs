@@ -104,6 +104,8 @@ namespace CRMOzem.Business.Services
             var paneller = await _stok.HesaplaTopluAsync(hIds, _stok.Ayar.HedefAy, ekUrunler, ct);
             foreach (var kv in paneller) b.Paneller[kv.Key] = kv.Value;
 
+            var kalemTestleri = await TestleriGetirAsync(b.Bekleyenler.SelectMany(t => t.Kalemler), ct);
+
             foreach (var grup in b.Bekleyenler.GroupBy(t => t.HospitalID))
             {
                 paneller.TryGetValue(grup.Key, out var panel);
@@ -123,13 +125,17 @@ namespace CRMOzem.Business.Services
                         StokHesapSatirVm? satir = null;
                         var onceki = 0;
 
+                        int? urunCarpani = null;
                         if (kalem.TestID.HasValue)
                         {
-                            satirByTest.TryGetValue(kalem.TestID.Value, out satir);
-                            oncekiBekleyen.TryGetValue(kalem.TestID.Value, out onceki);
+                            var anaId = AnaId(kalem.TestID.Value, kalemTestleri);
+                            satirByTest.TryGetValue(anaId, out satir);
+                            oncekiBekleyen.TryGetValue(anaId, out onceki);
+                            kalemTestleri.TryGetValue(kalem.TestID.Value, out var urun);
+                            urunCarpani = UrunCarpani(urun);
                         }
 
-                        var karar = _stok.Degerlendir(satir, kalem.HastaneTalepTest, onceki);
+                        var karar = _stok.Degerlendir(satir, kalem.HastaneTalepTest, onceki, null, urunCarpani);
 
                         if (satir != null) b.SatirByKalem[kalem.ID] = satir;
                         b.KararByKalem[kalem.ID] = karar;
@@ -138,7 +144,7 @@ namespace CRMOzem.Business.Services
                         if (KalemeYaz(kalem, satir, karar)) b.Guncellenen++;
 
                         if (kalem.TestID.HasValue)
-                            oncekiBekleyen[kalem.TestID.Value] = onceki + kalem.HastaneTalepTest;
+                            oncekiBekleyen[AnaId(kalem.TestID.Value, kalemTestleri)] = onceki + kalem.HastaneTalepTest;
                     }
                 }
             }
@@ -502,6 +508,15 @@ namespace CRMOzem.Business.Services
                     KalemNotu = k.KalemNotu,
                     OncekiBekleyenTest = onceki
                 };
+                if (satir != null)
+                {
+                    // Gruplu testte stok satırı istatistik testindedir (ör. TSH)
+                    if (k.TestID.HasValue && satir.TestID.HasValue && satir.TestID != k.TestID) kalemVm.GrupAdi = satir.TestAdi;
+                    kalemVm.SayimTarihi = satir.SonSayimTarihi;
+                    kalemVm.Sayilan = satir.StokKaynagi == StokKaynagi.FizikiSayim ? satir.SonSayimTestCount : null;
+                    kalemVm.Kullanilan = satir.StokKaynagi == StokKaynagi.FizikiSayim ? satir.SayimdanSonraKullanim : null;
+                    kalemVm.SayimdanSonraOnayli = satir.SayimdanSonraOnayli;
+                }
 
                 if (karar != null)
                 {
@@ -555,11 +570,11 @@ namespace CRMOzem.Business.Services
             // ── Siparişte olmayan ama stoku kritik/düşük ürünler ──
             if (b != null && panel != null)
             {
-                var bekleyenTestler = b.Bekleyenler
-                    .Where(x => x.HospitalID == t.HospitalID)
-                    .SelectMany(x => x.Kalemler)
+                var hastaneKalemleri = b.Bekleyenler.Where(x => x.HospitalID == t.HospitalID).SelectMany(x => x.Kalemler).ToList();
+                var hastaneTestleri = await TestleriGetirAsync(hastaneKalemleri, ct);
+                var bekleyenTestler = hastaneKalemleri
                     .Where(k => k.TestID.HasValue)
-                    .Select(k => k.TestID!.Value)
+                    .Select(k => AnaId(k.TestID!.Value, hastaneTestleri))
                     .ToHashSet();
 
                 vm.EksikKritikler = panel.Satirlar
@@ -773,11 +788,20 @@ namespace CRMOzem.Business.Services
 
         private class TestKisa
         {
+            public int? AnaTestID { get; set; }
             public int TestID { get; set; }
             public string TestName { get; set; } = "";
             public TestGirisTipi GirisTipi { get; set; }
             public int? KutuBasinaAdet { get; set; }
         }
+
+        /// <summary>Test grubu: kalemin ürünü bir istatistik testine bağlıysa stok satırı o testtedir.</summary>
+        private static int AnaId(int testId, Dictionary<int, TestKisa> testler) =>
+            testler.TryGetValue(testId, out var t) && t.AnaTestID.HasValue ? t.AnaTestID.Value : testId;
+
+        /// <summary>Kalemin kendi ürününün kutu içi test sayısı (gruplu testte stok satırı test bazındadır).</summary>
+        private static int? UrunCarpani(TestKisa? t) =>
+            t != null && t.GirisTipi == TestGirisTipi.Kutu && t.KutuBasinaAdet.GetValueOrDefault() > 1 ? t.KutuBasinaAdet : null;
 
         private async Task<Dictionary<int, TestKisa>> TestleriGetirAsync(
             IEnumerable<SiparisTalepKalem> kalemler, CancellationToken ct)
@@ -792,7 +816,8 @@ namespace CRMOzem.Business.Services
                     TestID = x.TestID,
                     TestName = x.TestName,
                     GirisTipi = x.GirisTipi,
-                    KutuBasinaAdet = x.KutuBasinaAdet
+                    KutuBasinaAdet = x.KutuBasinaAdet,
+                    AnaTestID = x.AnaTestID
                 })
                 .ToListAsync(ct);
 
@@ -807,6 +832,10 @@ namespace CRMOzem.Business.Services
         private static (int Carpan, bool KutuBirimli) KalemCarpani(
             SiparisTalepKalem k, TestKisa? test, StokHesapSatirVm? satir)
         {
+            // 0) Kalemin kendi ürünü kutuysa onun kutusu (gruplu testte stok satırı test bazındadır)
+            var urun = UrunCarpani(test);
+            if (urun.HasValue) return (urun.Value, true);
+
             // 1) Motorun kullandığı birim (katalog + sayım bilgisi)
             if (satir != null)
                 return (Math.Max(1, satir.BoxTextCount), satir.KutuBirimli);

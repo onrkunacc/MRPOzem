@@ -36,31 +36,50 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
         [HttpGet]
         public async Task<IActionResult> Index(int? hospitalId, CancellationToken ct)
         {
-            await LoadHospitalsAsync(hospitalId, ct);
-
-            // Genel özet — hastane seçilmemiş olsa bile göster
+            // Genel özet — hastane seçilmemiş olsa bile hesaplanır
             var bugun = DateTime.Today;
             var tumKayitlar = await _context.HospitalBirimler.AsNoTracking()
-                .Select(x => new { x.HospitalID, x.Aktif, x.BitisTarihi })
+                .Select(x => new { x.HospitalID, x.Aktif, x.BitisTarihi, x.Birim.BirimAdi })
                 .ToListAsync(ct);
+            bool Yaklasiyor(DateTime? b) => b.HasValue && b.Value.Date >= bugun && (b.Value.Date - bugun).TotalDays <= 30;
+            bool Doldu(DateTime? b) => b.HasValue && b.Value.Date < bugun;
 
-            var toplamHastane = await _context.Hospitals.AsNoTracking().CountAsync(ct);
-            var overview = new HospitalBirimOverviewVm
+            var hastaneler = await _context.Hospitals.AsNoTracking()
+                .Select(h => new { h.HospitalID, h.HospitalName, h.Aktif })
+                .ToListAsync(ct);
+            var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+            var kayitByHastane = tumKayitlar.Where(x => x.Aktif).ToLookup(x => x.HospitalID);
+
+            var sayfa = new HospitalBirimPageVm
             {
-                ToplamHastane = toplamHastane,
-                AktifEslesmeVarHastane = tumKayitlar.Where(x => x.Aktif).Select(x => x.HospitalID).Distinct().Count(),
-                ToplamAktifEslesme = tumKayitlar.Count(x => x.Aktif),
-                SuresiYaklasanSayisi = tumKayitlar.Count(x =>
-                    x.Aktif && x.BitisTarihi.HasValue
-                    && x.BitisTarihi.Value.Date >= bugun
-                    && (x.BitisTarihi.Value.Date - bugun).TotalDays <= 30),
-                SuresiDolmusAktifSayisi = tumKayitlar.Count(x =>
-                    x.Aktif && x.BitisTarihi.HasValue && x.BitisTarihi.Value.Date < bugun)
+                Ozet = new HospitalBirimOverviewVm
+                {
+                    ToplamHastane = hastaneler.Count,
+                    AktifEslesmeVarHastane = tumKayitlar.Where(x => x.Aktif).Select(x => x.HospitalID).Distinct().Count(),
+                    ToplamAktifEslesme = tumKayitlar.Count(x => x.Aktif),
+                    SuresiYaklasanSayisi = tumKayitlar.Count(x => x.Aktif && Yaklasiyor(x.BitisTarihi)),
+                    SuresiDolmusAktifSayisi = tumKayitlar.Count(x => x.Aktif && Doldu(x.BitisTarihi))
+                },
+                Hastaneler = hastaneler.Select(h =>
+                {
+                    var k = kayitByHastane[h.HospitalID].ToList();
+                    return new HbHastaneOzetVm
+                    {
+                        HospitalID = h.HospitalID,
+                        HospitalName = h.HospitalName,
+                        Aktif = h.Aktif,
+                        AktifBirimler = k.Select(x => x.BirimAdi).Distinct().OrderBy(x => x, StringComparer.Create(tr, true)).ToList(),
+                        EnYakinBitis = k.Where(x => x.BitisTarihi.HasValue).Select(x => x.BitisTarihi).Min(),
+                        Yaklasan = k.Count(x => Yaklasiyor(x.BitisTarihi)),
+                        SuresiDolmus = k.Count(x => Doldu(x.BitisTarihi))
+                    };
+                })
+                .OrderByDescending(h => h.Aktif).ThenBy(h => h.HospitalName, StringComparer.Create(tr, true))
+                .ToList()
             };
-            ViewBag.Overview = overview;
 
-            if (hospitalId == null)
-                return View(null as HospitalBirimPageVm);
+            if (hospitalId is not > 0)
+                return View(sayfa);
 
             var hospital = await _context.Hospitals.AsNoTracking()
                 .FirstOrDefaultAsync(x => x.HospitalID == hospitalId.Value, ct);
@@ -129,7 +148,9 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
                 HospitalName = hospital.HospitalName,
                 AktifKayitlar = rows.Where(r => r.Aktif).ToList(),
                 PasifKayitlar = rows.Where(r => !r.Aktif).ToList(),
-                EklenebilirBirimler = eklenebilir
+                EklenebilirBirimler = eklenebilir,
+                Hastaneler = sayfa.Hastaneler,
+                Ozet = sayfa.Ozet
             };
 
             return View(vm);
@@ -137,51 +158,24 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
 
         // GET: yeni kayıt formu
         [HttpGet]
-        public async Task<IActionResult> Create(int hospitalId, int? birimId, CancellationToken ct)
-        {
-            var hospital = await _context.Hospitals.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.HospitalID == hospitalId, ct);
-
-            if (hospital == null)
-            {
-                TempData["Error"] = "Hastane bulunamadı.";
-                return RedirectToAction(nameof(Index));
-            }
-
-            await LoadBirimlerAsync(birimId, ct);
-            ViewBag.HospitalName = hospital.HospitalName;
-
-            return View(new HospitalBirimFormVm
-            {
-                HospitalID = hospitalId,
-                BirimId = birimId ?? 0,
-                Aktif = true,
-                BaslangicTarihi = DateTime.Today
-            });
-        }
+        public IActionResult Create(int hospitalId, int? birimId)
+            => RedirectToAction(nameof(Index), new { hospitalId });
 
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(HospitalBirimFormVm model, CancellationToken ct)
         {
-            if (!ModelState.IsValid)
+            if (!ModelState.IsValid || model.BirimId <= 0)
             {
-                await LoadBirimlerAsync(model.BirimId, ct);
-                ViewBag.HospitalName = (await _context.Hospitals.AsNoTracking()
-                    .FirstOrDefaultAsync(x => x.HospitalID == model.HospitalID, ct))?.HospitalName ?? "-";
-                return View(model);
+                TempData["Error"] = "Birim seçin.";
+                return RedirectToAction(nameof(Index), new { hospitalId = model.HospitalID });
             }
 
-            // Tarih mantık kontrolü
             if (model.BaslangicTarihi.HasValue && model.BitisTarihi.HasValue
                 && model.BitisTarihi < model.BaslangicTarihi)
             {
-                ModelState.AddModelError(nameof(model.BitisTarihi),
-                    "Bitiş tarihi, başlangıç tarihinden önce olamaz.");
-                await LoadBirimlerAsync(model.BirimId, ct);
-                ViewBag.HospitalName = (await _context.Hospitals.AsNoTracking()
-                    .FirstOrDefaultAsync(x => x.HospitalID == model.HospitalID, ct))?.HospitalName ?? "-";
-                return View(model);
+                TempData["Error"] = "Bitiş tarihi, başlangıç tarihinden önce olamaz.";
+                return RedirectToAction(nameof(Index), new { hospitalId = model.HospitalID });
             }
 
             var entity = new HospitalBirim

@@ -35,6 +35,10 @@
         public decimal Toplam { get; set; }
         public int IslemSayisi { get; set; }
         public decimal Yuzde { get; set; }
+        /// <summary>Ana kategori Id'si (sınıflandırılmamış kayıtlar için null).</summary>
+        public int? KategoriId { get; set; }
+        /// <summary>Alt kategori kırılımı (ör. Yemek → Öğle / Akşam / Seyahat).</summary>
+        public List<CategoryBreakdownVm> Altlar { get; set; } = new();
     }
 
     public class ExpenseDetailRowVm

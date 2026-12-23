@@ -35,6 +35,15 @@ namespace CRMOzem.Core.Models
         /// </summary>
         public int? KutuBasinaAdet { get; set; }
 
+        /// <summary>
+        /// Test grubu: bu ürün (referans) hangi istatistik testine bağlı.
+        /// Örn. 07P4830 TSH (2x600T) → "TSH". Bağlı ürünün sayımı ve siparişi ana teste
+        /// toplanır; istatistik yalnızca ana teste girilir. Boşsa test kendi başınadır.
+        /// </summary>
+        public int? AnaTestID { get; set; }
+        public Test? AnaTest { get; set; }
+        public ICollection<Test> AltUrunler { get; set; } = new List<Test>();
+
         // İlişkiler
         public ICollection<TestTemplate> Templates { get; set; }
         public ICollection<MonthlyStatistics> Statistics { get; set; }

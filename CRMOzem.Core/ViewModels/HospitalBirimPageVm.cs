@@ -16,6 +16,21 @@ namespace CRMOzem.Core.ViewModels
 
         // Henüz kayıt eklenmemiş birimler (hızlı ekleme için)
         public List<BirimMiniVm> EklenebilirBirimler { get; set; } = new();
+
+        /// <summary>Hastane seçimi ve hastane seçilmemişken gösterilen genel tablo.</summary>
+        public List<HbHastaneOzetVm> Hastaneler { get; set; } = new();
+        public HospitalBirimOverviewVm Ozet { get; set; } = new();
+    }
+
+    public class HbHastaneOzetVm
+    {
+        public int HospitalID { get; set; }
+        public string HospitalName { get; set; } = string.Empty;
+        public bool Aktif { get; set; }
+        public List<string> AktifBirimler { get; set; } = new();
+        public DateTime? EnYakinBitis { get; set; }
+        public int Yaklasan { get; set; }
+        public int SuresiDolmus { get; set; }
     }
 
     public class HospitalBirimRowVm
@@ -66,7 +81,7 @@ namespace CRMOzem.Core.ViewModels
         [MaxLength(500)]
         public string? Aciklama { get; set; }
     }
-    
+
     public class HospitalBirimOverviewVm
     {
         public int ToplamHastane { get; set; }

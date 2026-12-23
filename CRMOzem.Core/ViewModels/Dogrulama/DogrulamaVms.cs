@@ -281,6 +281,17 @@ namespace CRMOzem.Core.ViewModels.Dogrulama
             : (OnaylananTest ?? HastaneTalepTest);
 
         public string? KalemNotu { get; set; }
+
+        // ── Sade görünüm: istenen · sayılan · kullanılan · kalan ──
+        /// <summary>Kalemin ürünü bir test grubundaysa grubun (istatistik testinin) adı, ör. "TSH".</summary>
+        public string? GrupAdi { get; set; }
+        public DateTime? SayimTarihi { get; set; }
+        /// <summary>Son sayımda sayılan (test, gruptaki tüm ürünler).</summary>
+        public int? Sayilan { get; set; }
+        /// <summary>Sayımdan sonra istatistiğe girilen kullanım (test).</summary>
+        public int? Kullanilan { get; set; }
+        /// <summary>Son sayımdan sonra onaylanmış sipariş (test) — kalana eklenmez.</summary>
+        public int SayimdanSonraOnayli { get; set; }
     }
 
     // ═══════════════════════════════════════════════════════════

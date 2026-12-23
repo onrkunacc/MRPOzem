@@ -16,40 +16,7 @@ using System.Threading.Tasks;
 
 namespace CRMOzem.Business.Services
 {
-    // ═══════════════════════════════════════════════════════════════════
-    //  STOK HESAP MOTORU
-    // ═══════════════════════════════════════════════════════════════════
-    //
-    //  Bir (hastane × ürün) için dört soruya cevap verir:
-    //
-    //   1. BUGÜN ELDE NE VAR?
-    //        Sayım varsa : sayım + sonrasındaki gönderim − kullanım − tahmini tüketim
-    //        Sayım yoksa : bugüne kadarki gönderim − kullanım − tahmini tüketim
-    //
-    //      · Sayım ayının kendi hareketleri, sayımdan sonra kalan gün oranında
-    //        sayılır (sayım 10 Eylül'deyse Eylül hareketlerinin 20/30'u).
-    //      · "Tahmini tüketim": hastanenin kullanımını henüz bildirmediği günler.
-    //        Ekim raporu gelmediyse Ekim boyunca tüketim sıfır DEĞİLDİR —
-    //        ortalamadan tahmin edilir.
-    //
-    //   2. AYDA NE KADAR TÜKETİYOR?
-    //        Hastanenin kullanım bildirdiği son 3 ayın ortalaması.
-    //        (Takvimdeki son 3 ay değil — rapor gelmeyen ay ortalamayı
-    //        düşürmesin diye.) Kullanım verisi hiç olmayan üründe son 6 ayın
-    //        gönderim ortalaması kullanılır.
-    //
-    //   3. NE KADAR SİPARİŞ GEREK?
-    //        Hedef = aylık tüketim × hedef ay (varsayılan 3).
-    //        Öneri = hedef − (eldeki + yoldaki), kutuya yukarı yuvarlanır.
-    //        Stok hedefin yarım ay altına inmeden öneri çıkmaz.
-    //
-    //   4. BU RAKAMA NE KADAR GÜVENEBİLİRİM?
-    //        Sayımın yaşı, raporlanan ay sayısı ve tahmin edilen gün sayısına
-    //        göre Yüksek / Orta / Düşük.
-    //
-    //  Tüm miktarlar TEST (adet) cinsindendir; kutu yalnızca gösterim ve
-    //  yuvarlama içindir.
-    // ═══════════════════════════════════════════════════════════════════
+   
     public class StokHesaplamaService : IStokHesaplamaService
     {
         private readonly ApplicationDbContext _db;
@@ -153,11 +120,27 @@ namespace CRMOzem.Business.Services
                     Kategori = t.Kategori,
                     Platform = t.Platform,
                     GirisTipi = t.GirisTipi,
-                    KutuBasinaAdet = t.KutuBasinaAdet
+                    KutuBasinaAdet = t.KutuBasinaAdet,
+                    AnaTestID = t.AnaTestID
                 })
                 .ToListAsync(ct);
 
             var testById = testler.ToDictionary(t => t.TestID);
+
+            // Test grupları: bir ürün (referans) bir istatistik testine bağlıysa
+            // sayım, kullanım ve sipariş o teste toplanır (ör. 07P4830 + 07K6225 → TSH).
+            int Ana(int testId) =>
+                testById.TryGetValue(testId, out var tb) && tb.AnaTestID.HasValue && testById.ContainsKey(tb.AnaTestID.Value)
+                    ? tb.AnaTestID.Value
+                    : testId;
+
+            // Ana teste bağlanan ürünlerin referansları (satırda gösterilir)
+            var grupRefleri = testler
+                .Where(t => t.AnaTestID.HasValue && !string.IsNullOrWhiteSpace(t.SutCode))
+                .GroupBy(t => t.AnaTestID!.Value)
+                .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(t => t.SutCode!.Trim()).Distinct()));
+            foreach (var (anaId, refler) in grupRefleri)
+                if (testById.TryGetValue(anaId, out var anaTest)) anaTest.GrupRefleri = refler;
 
             var testByRef = new Dictionary<string, int>();
             foreach (var t in testler)
@@ -172,7 +155,7 @@ namespace CRMOzem.Business.Services
                 .Select(s => s.TestID)
                 .Distinct()
                 .ToListAsync(ct);
-            var takipliTestler = takipliListe.ToHashSet();
+            var takipliTestler = takipliListe.Select(Ana).ToHashSet();
 
             // ── 3) Fiziki sayım ──
             var snapHam = await _db.FizikiSayimSnapshotlari.AsNoTracking()
@@ -207,6 +190,9 @@ namespace CRMOzem.Business.Services
                     s.EtkinTestID = tid;
             }
 
+            foreach (var s in snapHam)
+                if (s.EtkinTestID.HasValue) s.EtkinTestID = Ana(s.EtkinTestID.Value);
+
             var snaplar = snapHam.Where(s => s.EtkinTestID.HasValue).ToList();
 
             // ── 4) Hareket penceresi ──
@@ -220,10 +206,9 @@ namespace CRMOzem.Business.Services
                 if (pencereBas < altSinir) pencereBas = altSinir;
             }
 
-            var gonderimler = await _db.MonthlyShipments.AsNoTracking()
-                .Where(m => ids.Contains(m.HospitalID) && m.Month >= pencereBas)
-                .Select(m => new Hareket { HospitalID = m.HospitalID, TestID = m.TestID, Ay = m.Month, Adet = m.SentCount })
-                .ToListAsync(ct);
+            // Gönderim stok hesabına girmez: kalan = son sayım − sayımdan sonraki kullanım.
+            // (MonthlyShipments tablosu ve geçmiş kayıtlar yerinde durur.)
+            var gonderimler = new List<Hareket>();
 
             var kullanimlar = await _db.MonthlyStatistics.AsNoTracking()
                 .Where(m => ids.Contains(m.HospitalID) && m.Month >= pencereBas)
@@ -231,29 +216,26 @@ namespace CRMOzem.Business.Services
                 .ToListAsync(ct);
 
             foreach (var h in gonderimler) h.Ay = AyBasi(h.Ay);
-            foreach (var h in kullanimlar) h.Ay = AyBasi(h.Ay);
+            foreach (var h in kullanimlar) { h.Ay = AyBasi(h.Ay); h.TestID = Ana(h.TestID); }
 
             // Sayımı olmayan ürünler için "kayıt farkı": tüm zamanların toplamı
-            var gonderimToplamHam = await _db.MonthlyShipments.AsNoTracking()
-                .Where(m => ids.Contains(m.HospitalID))
-                .GroupBy(m => new { m.HospitalID, m.TestID })
-                .Select(g => new { g.Key.HospitalID, g.Key.TestID, Toplam = g.Sum(x => x.SentCount) })
-                .ToListAsync(ct);
-
             var kullanimToplamHam = await _db.MonthlyStatistics.AsNoTracking()
                 .Where(m => ids.Contains(m.HospitalID))
                 .GroupBy(m => new { m.HospitalID, m.TestID })
                 .Select(g => new { g.Key.HospitalID, g.Key.TestID, Toplam = g.Sum(x => x.TestCount) })
                 .ToListAsync(ct);
 
-            var gonderimToplam = gonderimToplamHam.ToDictionary(x => (x.HospitalID, x.TestID), x => x.Toplam);
-            var kullanimToplam = kullanimToplamHam.ToDictionary(x => (x.HospitalID, x.TestID), x => x.Toplam);
+            var gonderimToplam = new Dictionary<(int, int), int>();
+            var kullanimToplam = kullanimToplamHam
+                .GroupBy(x => (x.HospitalID, TestID: Ana(x.TestID)))
+                .ToDictionary(g => g.Key, g => g.Sum(x => x.Toplam));
 
             // ── 5) Aktif test şablonları ──
             var sablonlar = await _db.TestTemplates.AsNoTracking()
                 .Where(t => ids.Contains(t.HospitalID) && t.IsActive)
                 .Select(t => new { t.HospitalID, t.TestID })
                 .ToListAsync(ct);
+            sablonlar = sablonlar.Select(t => new { t.HospitalID, TestID = Ana(t.TestID) }).Distinct().ToList();
 
             // ── 6) Açık siparişler: bekleyen + yakın zamanda onaylanan ──
             var acikKalemler = await _db.SiparisTalepKalemleri.AsNoTracking()
@@ -273,6 +255,7 @@ namespace CRMOzem.Business.Services
                     OnayTest = k.OnaylananTest
                 })
                 .ToListAsync(ct);
+            foreach (var a in acikKalemler) a.TestID = Ana(a.TestID);
 
             // ── Bellek içi indeksler ──
             var snapByKey = snaplar.ToLookup(s => (s.HospitalID, s.EtkinTestID!.Value));
@@ -282,7 +265,7 @@ namespace CRMOzem.Business.Services
             var gonderimByHastane = gonderimler.ToLookup(g => g.HospitalID);
             var acikByKey = acikKalemler.ToLookup(a => (a.HospitalID, a.TestID));
             var ekByHastane = (ekUrunler ?? Enumerable.Empty<(int HospitalID, int TestID)>())
-                .ToLookup(e => e.HospitalID, e => e.TestID);
+                .ToLookup(e => e.HospitalID, e => Ana(e.TestID));
 
             // ═══════════════════════════════════════════════════════
             //  HASTANE DÖNGÜSÜ
@@ -351,6 +334,9 @@ namespace CRMOzem.Business.Services
 
                 (Dictionary<DateTime, int>? Aylik, string? Adlar) Esdeger(TestBilgi t)
                 {
+                    // Platform geçişi artık test gruplarıyla çözülüyor (Architect ve Alinity
+                    // ürünleri aynı istatistik testine bağlı). Eski tahmin kapalı.
+                    if (!EsdegerTahmini) return (null, null);
                     if (ortAylar.Count == 0) return (null, null);
 
                     var kendi = PlatformAilesi(t);
@@ -450,14 +436,16 @@ namespace CRMOzem.Business.Services
             {
                 TestID = test.TestID,
                 TestAdi = test.TestName,
-                ProductName = ilkSnap?.ProductName ?? test.TestName,
-                ReferenceNumber = !string.IsNullOrWhiteSpace(ilkSnap?.ReferenceNumber) ? ilkSnap!.ReferenceNumber : test.SutCode,
-                Platform = ilkSnap?.Platform ?? test.Platform,
+                ProductName = test.GrupRefleri != null ? test.TestName : ilkSnap?.ProductName ?? test.TestName,
+                ReferenceNumber = test.GrupRefleri
+                    ?? (!string.IsNullOrWhiteSpace(ilkSnap?.ReferenceNumber) ? ilkSnap!.ReferenceNumber : test.SutCode),
+                Platform = test.GrupRefleri != null ? null : ilkSnap?.Platform ?? test.Platform,
                 Kategori = test.Kategori
             };
 
             // ── Ürün tipi ──
-            if (ilkSnap != null) satir.UrunTipi = ilkSnap.UrunTipi;
+            if (test.GrupRefleri != null) satir.UrunTipi = UrunTipi.Reaktif;
+            else if (ilkSnap != null) satir.UrunTipi = ilkSnap.UrunTipi;
             else if (takipli) satir.UrunTipi = UrunTipi.Reaktif;
             else satir.UrunTipi = UrunTipiTespitHelper.Tespit(test.TestName, test.Kategori);
 
@@ -568,21 +556,9 @@ namespace CRMOzem.Business.Services
                     ? Sonrasi(kullanimAylik)
                     : 0;
 
-                // Kullanımın raporlanmadığı günler
-                var tahminBas = d;
-                if (satir.TuketimKaynagi == TuketimKaynagi.Kullanim
-                    && kullanimBilinenSon.HasValue && kullanimBilinenSon.Value > d)
-                {
-                    tahminBas = kullanimBilinenSon.Value;
-                }
-
-                satir.TahminGun = Math.Max(0, (bugun - tahminBas).Days);
-                satir.TahminiTuketim = (int)Math.Round(gunluk * satir.TahminGun);
-
-                stok = satir.SonSayimTestCount
-                     + satir.SayimdanSonraGonderim
-                     - satir.SayimdanSonraKullanim
-                     - satir.TahminiTuketim;
+                // Kalan = son sayım − sayımdan sonra girilen kullanım.
+                // Gönderim ve tahmini tüketim hesaba girmez; bir sonraki sayım düzeltir.
+                stok = satir.SonSayimTestCount - satir.SayimdanSonraKullanim;
             }
             else if (satir.TuketimKaynagi == TuketimKaynagi.Esdeger && hastaneSayimTarihi.HasValue)
             {
@@ -614,21 +590,6 @@ namespace CRMOzem.Business.Services
                 satir.SayimdanSonraKullanim = Sonrasi(kullanimAylik);
                 stok = satir.SayimdanSonraGonderim - satir.SayimdanSonraKullanim;
             }
-            else if (Ayar.SayimsizTahmin
-                     && satir.TuketimKaynagi == TuketimKaynagi.Kullanim
-                     && (gonderimTumZaman > 0 || kullanimTumZaman > 0))
-            {
-                // Sayım yok: kayıt farkı. Açılış stoku bilinmediği için güven düşük.
-                satir.StokKaynagi = StokKaynagi.KayitFarki;
-                satir.SayimdanSonraGonderim = gonderimTumZaman;
-                satir.SayimdanSonraKullanim = kullanimTumZaman;
-
-                var tahminBas = kullanimBilinenSon ?? bugun;
-                satir.TahminGun = Math.Max(0, (bugun - tahminBas).Days);
-                satir.TahminiTuketim = (int)Math.Round(gunluk * satir.TahminGun);
-
-                stok = gonderimTumZaman - kullanimTumZaman - satir.TahminiTuketim;
-            }
             else
             {
                 satir.StokKaynagi = StokKaynagi.Yok;
@@ -642,7 +603,9 @@ namespace CRMOzem.Business.Services
             // yalnızca tahmini tüketimden geliyorsa bu gerçek bir uyarıdır
             // (stok tükenmiş olabilir) ve öneri üretilir.
             // Tutarsızlıkta stoğu 0 sayıp öneri üretmek (örn. "52 kutu") yanıltıcı olur.
-            var kayitliBakiye = satir.SonSayimTestCount + satir.SayimdanSonraGonderim - satir.SayimdanSonraKullanim;
+            // Sayımdan sonra kullanılan, sayılandan fazlaysa arada ürün gelmiştir:
+            // gerçek stok bilinmez, yeni sayım beklenir; öneri üretilmez.
+            var kayitliBakiye = satir.SonSayimTestCount - satir.SayimdanSonraKullanim;
             satir.KayitTutarsiz = satir.StokKaynagi != StokKaynagi.Yok && kayitliBakiye < 0;
 
             // ── Yolda: onaylanmış ama gönderim kaydına işlenmemiş ──
@@ -652,13 +615,9 @@ namespace CRMOzem.Business.Services
                          && (!sayimTarihi.HasValue || a.OnayTarihi.Value.Date > sayimTarihi.Value))
                 .ToList();
 
-            if (onayli.Count > 0)
-            {
-                var onayToplam = onayli.Sum(a => a.OnayTest ?? 0);
-                var ilkOnayAyi = AyBasi(onayli.Min(a => a.OnayTarihi!.Value));
-                var oAydanBeriGonderim = gonderimAylik.Where(kv => kv.Key >= ilkOnayAyi).Sum(kv => kv.Value);
-                satir.Yolda = Math.Max(0, onayToplam - oAydanBeriGonderim);
-            }
+            // Sayımdan sonra onaylanan sipariş: hesaba girmez (Yolda = 0),
+            // yalnızca "onaylı sipariş var" uyarısı için tutulur.
+            satir.SayimdanSonraOnayli = onayli.Sum(a => a.OnayTest ?? 0);
 
             satir.BekleyenTalep = acikKalemler
                 .Where(a => a.Durum == SiparisTalepDurumu.Beklemede)
@@ -798,74 +757,31 @@ namespace CRMOzem.Business.Services
             // ── Adım adım döküm ──
             if (s.StokKaynagi == StokKaynagi.FizikiSayim)
             {
-                s.Adimlar.Add(new HesapAdimVm("", $"Fiziki sayım ({s.SonSayimTarihi:dd.MM.yyyy})", N(s.SonSayimTestCount),
-                    s.LotSayisi > 1 ? $"{s.LotSayisi} lot toplamı" : null));
-                s.Adimlar.Add(new HesapAdimVm("+", "Sayımdan sonra gönderim", N(s.SayimdanSonraGonderim),
-                    "sayım ayı gün oranıyla"));
-
-                if (s.TuketimKaynagi == TuketimKaynagi.Kullanim)
-                    s.Adimlar.Add(new HesapAdimVm("−", "Sayımdan sonra raporlanan kullanım", N(s.SayimdanSonraKullanim)));
-            }
-            else if (s.StokKaynagi == StokKaynagi.KayitFarki)
-            {
-                s.Adimlar.Add(new HesapAdimVm("", "Bugüne kadar gönderilen", N(s.SayimdanSonraGonderim), "fiziki sayım yok"));
-                s.Adimlar.Add(new HesapAdimVm("−", "Bugüne kadar raporlanan kullanım", N(s.SayimdanSonraKullanim)));
-            }
-
-            if (s.StokKaynagi != StokKaynagi.Yok)
-            {
-                if (s.TahminiTuketim > 0)
-                    s.Adimlar.Add(new HesapAdimVm("−", $"Tahmini tüketim ({s.TahminGun} gün)", N(s.TahminiTuketim),
-                        s.TuketimKaynagi == TuketimKaynagi.Kullanim
-                            ? "kullanımı henüz raporlanmamış günler"
-                            : "gönderim ortalamasından"));
-
-                s.Adimlar.Add(new HesapAdimVm("=", "Bugünkü tahmini stok", N(stok) + " test",
-                    s.KutuBirimli ? $"≈ {(decimal)stok / carpan:N1} kutu" : null));
+                s.Adimlar.Add(new HesapAdimVm("", $"Son sayım ({s.SonSayimTarihi:dd.MM.yyyy})", N(s.SonSayimTestCount) + " test",
+                    s.LotSayisi > 1 ? $"{s.LotSayisi} satır toplamı" : null));
+                s.Adimlar.Add(new HesapAdimVm("−", "Sayımdan sonra kullanılan", N(s.SayimdanSonraKullanim) + " test"));
+                s.Adimlar.Add(new HesapAdimVm("=", "Kalan", N(stok) + " test"));
             }
 
             if (s.OrtalamaAylikKullanim > 0)
             {
-                s.Adimlar.Add(new HesapAdimVm("", "Aylık tüketim", N(s.OrtalamaAylikKullanim) + " test",
-                    s.TuketimKaynagi == TuketimKaynagi.Kullanim
-                        ? $"raporlanan son {s.OrtalamaAySayisi} ayın ortalaması"
-                        : "son 6 ayın gönderim ortalaması"));
+                s.Adimlar.Add(new HesapAdimVm("", "Aylık kullanım", N(s.OrtalamaAylikKullanim) + " test",
+                    $"son {s.OrtalamaAySayisi} ayın ortalaması"));
 
                 if (s.StokKaynagi != StokKaynagi.Yok)
                 {
                     s.Adimlar.Add(new HesapAdimVm("", $"Hedef stok ({hedefAy} ay)", N(s.HedefStok) + " test"));
-
-                    if (s.Yolda > 0)
-                        s.Adimlar.Add(new HesapAdimVm("", "Yolda (onaylı, gönderim kaydı bekleniyor)", N(s.Yolda) + " test"));
-
                     s.Adimlar.Add(new HesapAdimVm("=", "Önerilen sipariş",
-                        s.OnerilenTest > 0
-                            ? (s.KutuBirimli ? $"{s.OnerilenKutu} kutu ({N(s.OnerilenTest)} test)" : $"{N(s.OnerilenTest)} adet")
-                            : "gerek yok",
-                        s.OnerilenTest > 0 && s.KutuBirimli ? "kutuya yukarı yuvarlandı" : null));
+                        s.OnerilenTest > 0 ? $"{N(s.OnerilenTest)} test" : "gerek yok"));
                 }
             }
 
             // ── Tek satır özet ──
             var parcalar = new List<string>();
-
             if (s.StokKaynagi == StokKaynagi.FizikiSayim)
-            {
-                var p = $"Sayım {N(s.SonSayimTestCount)} + gönderim {N(s.SayimdanSonraGonderim)}";
-                if (s.TuketimKaynagi == TuketimKaynagi.Kullanim) p += $" − kullanım {N(s.SayimdanSonraKullanim)}";
-                if (s.TahminiTuketim > 0) p += $" − tahmini {N(s.TahminiTuketim)}";
-                parcalar.Add(p + $" = {N(stok)} test");
-            }
-            else if (s.StokKaynagi == StokKaynagi.KayitFarki)
-            {
-                var p = $"Sayım yok · gönderim {N(s.SayimdanSonraGonderim)} − kullanım {N(s.SayimdanSonraKullanim)}";
-                if (s.TahminiTuketim > 0) p += $" − tahmini {N(s.TahminiTuketim)}";
-                parcalar.Add(p + $" = {N(stok)} test");
-            }
+                parcalar.Add($"Sayım {N(s.SonSayimTestCount)} − kullanım {N(s.SayimdanSonraKullanim)} = {N(stok)} test");
             else
-            {
-                parcalar.Add("Stok bilinmiyor");
-            }
+                parcalar.Add("Sayım yok");
 
             if (s.OrtalamaAylikKullanim > 0)
             {
@@ -877,8 +793,8 @@ namespace CRMOzem.Business.Services
 
             // ── Satır uyarıları ──
             if (s.KayitTutarsiz)
-                s.Uyarilar.Add($"Kayıtlar tutarsız: sayımdan sonra kaydedilen kullanım, sayım + gönderimden {N(s.SayimdanSonraKullanim - s.SonSayimTestCount - s.SayimdanSonraGonderim)} test fazla. "
-                             + "Büyük olasılıkla gönderim kaydı eksik; öneri hesaplanmadı.");
+                s.Uyarilar.Add($"Sayımdan sonra kullanılan, sayılandan {N(s.SayimdanSonraKullanim - s.SonSayimTestCount)} test fazla: arada ürün gelmiş. "
+                             + "Kalan bilinmiyor, yeni sayım bekleniyor; öneri hesaplanmadı.");
 
             if (s.Durum == StokDurumu.Durgun)
                 s.Uyarilar.Add("Son raporlanan aylarda hiç kullanım yok ama elde stok var.");
@@ -887,11 +803,11 @@ namespace CRMOzem.Business.Services
                 s.Uyarilar.Add($"Platform geçişi: tüketim {s.EsdegerTestler} kullanımından alındı."
                     + (s.SayimdaYokSifir ? " Ürün son sayımda yok; stok 0 + sonraki gönderim kabul edildi." : ""));
 
-            if (s.Yolda > 0)
-                s.Uyarilar.Add($"{N(s.Yolda)} test onaylandı, gönderim kaydı henüz girilmemiş — öneriden düşüldü.");
+            if (s.SayimdanSonraOnayli > 0)
+                s.Uyarilar.Add($"Son sayımdan sonra {N(s.SayimdanSonraOnayli)} testlik sipariş onaylandı (kalana eklenmedi).");
 
             if (s.BekleyenTalep > 0)
-                s.Uyarilar.Add($"Bu ürün için {N(s.BekleyenTalep)} testlik bekleyen talep var.");
+                s.Uyarilar.Add($"Bu test için {N(s.BekleyenTalep)} testlik bekleyen talep var.");
 
             if (s.TrendYuzde.HasValue && Math.Abs(s.TrendYuzde.Value) >= 30)
                 s.Uyarilar.Add(s.TrendYuzde.Value > 0
@@ -903,29 +819,23 @@ namespace CRMOzem.Business.Services
         {
             if (!p.SayimVar)
             {
-                p.Uyarilar.Add("Bu hastanenin fiziki sayımı yok. Stok, gönderim − kullanım kayıt farkından hesaplandı; güven düşük.");
+                p.Uyarilar.Add("Bu hastanenin fiziki sayımı yok; kalan stok hesaplanamıyor.");
             }
             else
             {
                 var yas = (bugun - p.SonSayimTarihi!.Value.Date).Days;
                 if (yas > Ayar.SayimEskiGun)
-                    p.Uyarilar.Add($"Son sayım {yas} gün önce ({p.SonSayimTarihi:dd.MM.yyyy}). Kural 3 ayda bir sayım — yenisi planlanmalı.");
+                    p.Uyarilar.Add($"Son sayım {yas} gün önce ({p.SonSayimTarihi:dd.MM.yyyy}); yeni sayım planlanmalı.");
             }
 
             if (!p.KullanimSonAy.HasValue)
             {
-                p.Uyarilar.Add("Bu hastane için hiç kullanım (istatistik) verisi girilmemiş. Tüketim, gönderim ortalamasından tahmin ediliyor.");
+                p.Uyarilar.Add("Bu hastane için istatistik (kullanım) girilmemiş.");
             }
             else if (p.KullanimSonAy.Value < buAy.AddMonths(-1))
             {
-                p.Uyarilar.Add($"Kullanım verisi en son {p.KullanimSonAy.Value.ToString("MMMM yyyy", TR)} için girilmiş. " +
-                               "Sonrası ortalamadan tahmin ediliyor — istatistik girişi tamamlanırsa rakamlar kesinleşir.");
-            }
-
-            if (p.GonderimSonAy.HasValue && p.GonderimSonAy.Value < buAy.AddMonths(-1))
-            {
-                p.Uyarilar.Add($"Gönderim kaydı en son {p.GonderimSonAy.Value.ToString("MMMM yyyy", TR)} için girilmiş. " +
-                               "Sonraki gönderimler işlenmediyse stok olduğundan düşük görünür.");
+                p.Uyarilar.Add($"İstatistik en son {p.KullanimSonAy.Value.ToString("MMMM yyyy", TR)} için girilmiş; "
+                             + "sonraki aylar girilene kadar kalan olduğundan fazla görünür.");
             }
         }
 
@@ -1001,9 +911,9 @@ namespace CRMOzem.Business.Services
         //  Güven düşükse kırmızı verilmez; en fazla "incele".
         // ═══════════════════════════════════════════════════════════
         public SiparisKararVm Degerlendir(
-            StokHesapSatirVm? s, int talepTest, int oncekiBekleyenTest = 0, int? hedefAy = null)
+            StokHesapSatirVm? s, int talepTest, int oncekiBekleyenTest = 0, int? hedefAy = null, int? kalemCarpani = null)
         {
-            var k = DegerlendirIc(s, talepTest, oncekiBekleyenTest, hedefAy);
+            var k = DegerlendirIc(s, talepTest, oncekiBekleyenTest, hedefAy, kalemCarpani);
 
             // Platform geçişi: kararın neye dayandığı söylensin; güven düşük
             // olduğu için kırmızı verilmez.
@@ -1019,7 +929,7 @@ namespace CRMOzem.Business.Services
         }
 
         private SiparisKararVm DegerlendirIc(
-            StokHesapSatirVm? s, int talepTest, int oncekiBekleyenTest, int? hedefAy)
+            StokHesapSatirVm? s, int talepTest, int oncekiBekleyenTest, int? hedefAy, int? kalemCarpani = null)
         {
             var hedef = hedefAy.GetValueOrDefault(Ayar.HedefAy);
             if (hedef <= 0) hedef = Ayar.HedefAy;
@@ -1035,8 +945,9 @@ namespace CRMOzem.Business.Services
                 return k;
             }
 
-            var carpan = Math.Max(1, s.BoxTextCount);
-            var birim = s.Birim;
+            var kutuBirimli = kalemCarpani.GetValueOrDefault() > 1 || s.KutuBirimli;
+            var carpan = Math.Max(1, kalemCarpani ?? s.BoxTextCount);
+            var birim = kalemCarpani.GetValueOrDefault() > 1 ? "kutu" : s.Birim;
             var ort = s.OrtalamaAylikKullanim;
             var talepMiktar = (decimal)talepTest / carpan;
 
@@ -1057,7 +968,7 @@ namespace CRMOzem.Business.Services
 
                 k.Renk = DogrulamaRengi.VeriYok;
                 k.Baslik = "Veri yok";
-                k.Gerekce = "Bu ürün için tüketim ya da gönderim geçmişi yok; karşılaştırma yapılamadı.";
+                k.Gerekce = "Bu test için istatistik (kullanım) girilmemiş; karşılaştırma yapılamadı.";
                 return k;
             }
 
@@ -1084,7 +995,7 @@ namespace CRMOzem.Business.Services
                 }
 
                 var neden = s.KayitTutarsiz
-                    ? "Kayıtlar tutarsız (sayımdan sonra kullanım, gönderimden fazla), stok hesaplanamadı."
+                    ? "Sayımdan sonra kullanılan, sayılandan fazla (arada ürün gelmiş); kalan bilinmiyor."
                     : "Sayımı yok.";
                 var kaynak = s.TuketimKaynagi == TuketimKaynagi.Gonderim
                     ? "Son 6 ayda aylık ortalama gönderim"
@@ -1141,7 +1052,7 @@ namespace CRMOzem.Business.Services
 
                 // 1 kutuluk fark, o kutu en çok 1 aylık stok ekliyorsa yuvarlama payıdır
                 var birKutuAy = carpan / ort;
-                var yuvarlamaPayi = s.KutuBirimli && Math.Abs(k.Fark) <= 1m && birKutuAy <= 1m;
+                var yuvarlamaPayi = kutuBirimli && Math.Abs(k.Fark) <= 1m && birKutuAy <= 1m;
 
                 if (Math.Abs(sapma) <= 10m || yuvarlamaPayi)
                 {
@@ -1210,8 +1121,14 @@ namespace CRMOzem.Business.Services
             _ => 5
         };
 
+        /// <summary>Eski "platform geçişi" tahmini — test gruplarıyla gereksizleşti.</summary>
+        private const bool EsdegerTahmini = false;
+
         private class TestBilgi
         {
+            public int? AnaTestID { get; set; }
+            /// <summary>Ana testse altındaki ürünlerin referansları ("07P4830, 07K6235").</summary>
+            public string? GrupRefleri { get; set; }
             public int TestID { get; set; }
             public string TestName { get; set; } = "";
             public string? SutCode { get; set; }

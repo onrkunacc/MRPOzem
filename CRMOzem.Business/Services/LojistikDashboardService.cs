@@ -276,8 +276,8 @@ namespace CRMOzem.Business.Services
                 uyarilar.Add(new VeriSagligiUyarisiVm
                 {
                     Tur = UyariTuru.NegatifStok,
-                    Baslik = $"Bekleyen {negatifStokSayisi} kalemde hesaplanan stok eksi çıkıyor",
-                    Aciklama = "Bildirilen kullanım, sayım + gönderimden fazla. Gönderim kaydı eksik ya da kullanım fazla girilmiş olabilir.",
+                    Baslik = $"Bekleyen {negatifStokSayisi} kalemde kullanılan, sayılandan fazla",
+                    Aciklama = "Sayımdan sonra girilen kullanım sayılan miktarı aşmış: arada ürün gelmiş ya da kullanım fazla girilmiş. Yeni sayım gerekli.",
                     Adet = negatifStokSayisi,
                     AksiyonUrl = "/Lojistik/Dashboard/SaglikRaporu",
                     AksiyonText = "Hangileri?",

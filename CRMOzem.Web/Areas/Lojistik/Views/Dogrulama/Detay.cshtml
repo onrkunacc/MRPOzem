@@ -246,24 +246,19 @@
                         }
                         else
                         {
-                            <text>stok kayıt farkından hesaplanıyor</text>
+                            <text>kalan hesaplanamıyor</text>
                         }
                     </div>
                 </div>
                 <div>
-                    <div class="et">Kullanım Verisi</div>
+                    <div class="et">İstatistik</div>
                     <div class="dg">@(Model.KullanimSonAy.HasValue ? Model.KullanimSonAy.Value.ToString("MMMM yyyy", tr) : "Yok")</div>
-                    <div class="alt">@(Model.KullanimSonAy.HasValue ? "raporlanan son ay — sonrası tahmin" : "tüketim gönderimden tahmin ediliyor")</div>
-                </div>
-                <div>
-                    <div class="et">Veri Güveni</div>
-                    <div class="dg"><span class="gv @GuvenCls(Model.Guven)" style="font-size:14px;">@GuvenText(Model.Guven)</span></div>
-                    <div class="alt">hastane geneli</div>
+                    <div class="alt">@(Model.KullanimSonAy.HasValue ? "girilen son ay" : "istatistik girilmemiş")</div>
                 </div>
                 <div>
                     <div class="et">Hedef Stok</div>
                     <div class="dg">@Model.HedefAy ay</div>
-                    <div class="alt">öneri bu hedefe tamamlar</div>
+                    <div class="alt">kalan + öneri bu kadar yetsin</div>
                 </div>
             </div>
 
@@ -335,10 +330,12 @@
                 <table class="kt-table">
                     <thead>
                         <tr>
-                            <th>Ürün</th>
-                            <th class="text-right">Hastane İstedi</th>
-                            <th class="text-right">Stok</th>
-                            <th class="text-right">Sistem Önerisi</th>
+                            <th>Test</th>
+                            <th class="text-right">İstenen</th>
+                            <th class="text-right">Sayılan</th>
+                            <th class="text-right">Kullanılan</th>
+                            <th class="text-right">Kalan</th>
+                            <th class="text-right">Önerilen</th>
                             <th>Sonuç</th>
                             <th style="width:1%;">Onaylanan</th>
                             <th>Not</th>
@@ -358,13 +355,20 @@
 
                             <tr class="dg-kalem @cls">
                                 <td>
-                                    <div class="dg-urun">@k.ProductName</div>
+                                    @if (!string.IsNullOrWhiteSpace(k.GrupAdi))
+                                    {
+                                        <div class="dg-urun">@k.GrupAdi</div>
+                                        <div class="dg-alt"><span>@k.ProductName</span></div>
+                                    }
+                                    else
+                                    {
+                                        <div class="dg-urun">@k.ProductName</div>
+                                    }
                                     <div class="dg-alt">
                                         @if (!string.IsNullOrWhiteSpace(k.ReferenceNumber))
                                         {
                                             <span class="kt-code-badge ghost">@k.ReferenceNumber</span>
                                         }
-                                        <span>@TipText(k.UrunTipi)</span>
                                         @if (k.KutuBirimli)
                                         {
                                             <span>1 kutu = @k.Carpan.ToString("N0", tr) test</span>
@@ -375,41 +379,64 @@
                                                 <i class="fas fa-link-slash"></i> katalogla eşleşmedi
                                             </span>
                                         }
-                                        else if (!string.IsNullOrWhiteSpace(k.TestAdi) && k.TestAdi != k.ProductName)
-                                        {
-                                            <span title="Katalogdaki karşılığı"><i class="fas fa-link"></i> @k.TestAdi</span>
-                                        }
                                     </div>
+                                    @if (bekliyor && k.SayimdanSonraOnayli > 0)
+                                    {
+                                        <div class="dg-kucuk" style="color:var(--kt-warn-700); margin-top:3px;">
+                                            <i class="fas fa-circle-info"></i> Son sayımdan sonra @k.SayimdanSonraOnayli.ToString("N0", tr) test onaylandı
+                                        </div>
+                                    }
                                 </td>
 
                                 <td class="text-right" style="white-space:nowrap;">
-                                    <div class="dg-buyuk">@Sayi(k.TalepMiktar) <span class="dg-birim">@k.Birim</span></div>
+                                    <div class="dg-buyuk">@k.HastaneTalepTest.ToString("N0", tr) <span class="dg-birim">test</span></div>
                                     @if (k.KutuBirimli)
                                     {
-                                        <div class="dg-kucuk">@k.HastaneTalepTest.ToString("N0", tr) test</div>
+                                        <div class="dg-kucuk">@Sayi(k.TalepMiktar) kutu</div>
+                                    }
+                                </td>
+
+                                <td class="text-right" style="white-space:nowrap;">
+                                    @if (k.Sayilan.HasValue)
+                                    {
+                                        <div class="dg-buyuk">@k.Sayilan.Value.ToString("N0", tr)</div>
+                                        <div class="dg-kucuk">@(k.SayimTarihi?.ToString("dd.MM.yyyy"))</div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">sayım yok</span>
+                                    }
+                                </td>
+
+                                <td class="text-right" style="white-space:nowrap;">
+                                    @if (k.Kullanilan.HasValue)
+                                    {
+                                        <div class="dg-buyuk">@k.Kullanilan.Value.ToString("N0", tr)</div>
+                                        <div class="dg-kucuk">sayımdan beri</div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
                                     }
                                 </td>
 
                                 <td class="text-right" style="white-space:nowrap;">
                                     @if (k.Eslesti && k.KayitTutarsiz)
                                     {
-                                        <span style="color:var(--kt-warn-700); font-size:12.5px;" title="Sayımdan sonra kaydedilen kullanım, sayım + gönderimden fazla — gönderim kaydı eksik olabilir">kayıt tutarsız</span>
-                                        <div class="dg-kucuk">ayda @((k.OrtalamaAylikKullanim ?? 0).ToString("N0", tr)) test</div>
+                                        <span style="color:var(--kt-warn-700); font-size:12.5px;" title="Sayımdan sonra kullanılan, sayılandan fazla: arada ürün gelmiş">yeni sayım gerekli</span>
                                     }
-                                    else if (k.Eslesti && (stokBiliniyor || !bekliyor) && k.OrtalamaAylikKullanim.GetValueOrDefault() > 0)
+                                    else if (k.Eslesti && (stokBiliniyor || !bekliyor) && k.HesapGuncelStok.HasValue)
                                     {
-                                        if (k.StokAy.HasValue)
-                                        {
-                                            <div class="dg-buyuk" style="color:@(k.StokAy.Value < 1 ? "var(--kt-neg)" : "var(--kt-ink-900)");">
-                                                @StokSure.Metin(k.StokAy)@if (k.StokAy.Value > 0) {<span class="dg-birim"> yeter</span>}
-                                            </div>
-                                        }
-                                        <div class="dg-kucuk">
-                                            @(Math.Max(0m, k.HesapGuncelStok ?? 0).ToString("N0", tr)) test · ayda @((k.OrtalamaAylikKullanim ?? 0).ToString("N0", tr))
+                                        <div class="dg-buyuk" style="color:@(k.StokAy.HasValue && k.StokAy.Value < 1 ? "var(--kt-neg)" : "var(--kt-ink-900)");">
+                                            @Math.Max(0m, k.HesapGuncelStok.Value).ToString("N0", tr)
                                         </div>
-                                        if (k.Yolda > 0)
+                                        @if (k.StokAy.HasValue)
                                         {
-                                            <div class="dg-kucuk" style="color:var(--kt-primary-700);">+ @k.Yolda.ToString("N0", tr) test yolda</div>
+                                            <div class="dg-kucuk">@StokSure.Metin(k.StokAy) yeter</div>
+                                        }
+                                        else if (k.OrtalamaAylikKullanim.GetValueOrDefault() <= 0)
+                                        {
+                                            <div class="dg-kucuk">kullanım yok</div>
                                         }
                                     }
                                     else
@@ -419,20 +446,20 @@
                                 </td>
 
                                 <td class="text-right" style="white-space:nowrap;">
-                                    @if (k.Eslesti && stokBiliniyor && k.OrtalamaAylikKullanim.GetValueOrDefault() > 0)
+                                    @if (k.Eslesti && stokBiliniyor && k.OrtalamaAylikKullanim.GetValueOrDefault() > 0 || !bekliyor && (k.OnerilenTest ?? 0) > 0)
                                     {
-                                        if (k.OneriMiktar > 0)
+                                        if ((k.OnerilenTest ?? 0) > 0)
                                         {
-                                            <div class="dg-buyuk" style="color:var(--kt-primary);">@Sayi(k.OneriMiktar) <span class="dg-birim">@k.Birim</span></div>
+                                            <div class="dg-buyuk" style="color:var(--kt-primary);">@((k.OnerilenTest ?? 0).ToString("N0", tr)) <span class="dg-birim">test</span></div>
+                                            @if (k.KutuBirimli)
+                                            {
+                                                <div class="dg-kucuk">@Sayi(k.OneriMiktar) kutu</div>
+                                            }
                                         }
                                         else
                                         {
                                             <div style="font-weight:700; color:var(--kt-ink-500);">gerek yok</div>
                                         }
-                                    }
-                                    else if (!bekliyor && (k.OnerilenTest ?? 0) > 0)
-                                    {
-                                        <div class="dg-buyuk" style="color:var(--kt-primary);">@Sayi(k.OneriMiktar) <span class="dg-birim">@k.Birim</span></div>
                                     }
                                     else
                                     {
@@ -441,17 +468,11 @@
                                 </td>
 
                                 <td>
-                                    <span class="dg-rozet @cls"><i class="fas @RozetIkon(k.DogrulamaRengi)"></i> @k.KararBaslik</span>
-                                    @if (bekliyor && k.Eslesti && k.Guven != VeriGuveni.Yok && k.Guven != VeriGuveni.Yuksek)
+                                    <span class="dg-rozet @cls" title="@k.Gerekce"><i class="fas @RozetIkon(k.DogrulamaRengi)"></i> @k.KararBaslik</span>
+                                    @if (k.OrtalamaAylikKullanim.GetValueOrDefault() > 0)
                                     {
-                                        <span class="gv @GuvenCls(k.Guven)" style="margin-left:6px;" title="@k.GuvenNedeni">güven @GuvenText(k.Guven).ToLower(tr)</span>
+                                        <div class="dg-kucuk" style="margin-top:3px;">ayda ~@((k.OrtalamaAylikKullanim ?? 0).ToString("N0", tr)) test</div>
                                     }
-
-                                    @if (!string.IsNullOrWhiteSpace(k.Gerekce))
-                                    {
-                                        <div class="dg-gerekce">@k.Gerekce</div>
-                                    }
-
                                 </td>
 
                                 <td>
@@ -501,8 +522,7 @@
                     <div>
                         <span class="kt-section-title">Siparişte Yok Ama Stoku Azalıyor</span>
                         <span class="kt-section-desc">
-                            Hastane bu ürünleri istememiş; hesaba göre stokları hedefin altında. Bilgi amaçlıdır —
-                            hastaneyle görüşüp bir sonraki siparişe eklenebilir.
+                            Hastane bu testleri istememiş; kalan hedefin altında. Bilgi amaçlıdır.
                         </span>
                     </div>
                 </div>
@@ -511,11 +531,11 @@
                     <table class="kt-table">
                         <thead>
                             <tr>
-                                <th>Ürün</th>
-                                <th class="text-right">Stok</th>
-                                <th class="text-right">Aylık Tüketim</th>
+                                <th>Test</th>
+                                <th class="text-right">Sayılan</th>
+                                <th class="text-right">Kullanılan</th>
+                                <th class="text-right">Kalan</th>
                                 <th class="text-right">Önerilen</th>
-                                <th>Veri Güveni</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -529,15 +549,13 @@
                                             <span class="kt-code-badge ghost" style="margin-left:6px;">@e.ReferenceNumber</span>
                                         }
                                     </td>
+                                    <td class="text-right">@e.SonSayimTestCount.ToString("N0", tr)</td>
+                                    <td class="text-right">@e.SayimdanSonraKullanim.ToString("N0", tr)</td>
                                     <td class="text-right" style="white-space:nowrap;">
-                                        <strong style="color:@(e.Durum == StokDurumu.Kritik ? "var(--kt-neg)" : "var(--kt-warn-700)");">
-                                            @StokSure.Metin(e.StokAy)
-                                        </strong>
-                                        <div class="dg-kucuk">@Math.Max(0, e.HesapGuncelStok).ToString("N0", tr) test</div>
+                                        <strong style="color:@(e.Durum == StokDurumu.Kritik ? "var(--kt-neg)" : "var(--kt-warn-700)");">@Math.Max(0, e.HesapGuncelStok).ToString("N0", tr)</strong>
+                                        <div class="dg-kucuk">@StokSure.Metin(e.StokAy) yeter</div>
                                     </td>
-                                    <td class="text-right">@e.OrtalamaAylikKullanim.ToString("N0", tr)</td>
-                                    <td class="text-right"><strong>@e.OnerilenKutu @e.Birim</strong></td>
-                                    <td><span class="gv @GuvenCls(e.Guven)" title="@e.GuvenNedeni">@GuvenText(e.Guven)</span></td>
+                                    <td class="text-right"><strong>@e.OnerilenTest.ToString("N0", tr) test</strong></td>
                                 </tr>
                             }
                         </tbody>

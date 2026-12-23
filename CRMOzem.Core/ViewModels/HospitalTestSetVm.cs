@@ -11,6 +11,17 @@ namespace CRMOzem.Core.ViewModels
         public int HospitalID { get; set; }
         public string HospitalName { get; set; } = "";
         public List<HospitalTestSetRowVm> Rows { get; set; } = new();
+        /// <summary>Hastane seçimi ve hastane seçilmemişken gösterilen özet.</summary>
+        public List<HtsHastaneOzetVm> Hastaneler { get; set; } = new();
+    }
+
+    public class HtsHastaneOzetVm
+    {
+        public int HospitalID { get; set; }
+        public string HospitalName { get; set; } = "";
+        public bool Aktif { get; set; }
+        public int AktifTest { get; set; }
+        public DateTime? SonIstatistik { get; set; }
     }
 
     public class HospitalTestSetSaveVm

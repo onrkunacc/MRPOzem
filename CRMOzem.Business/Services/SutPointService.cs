@@ -22,10 +22,26 @@ namespace CRMOzem.Business.Services
 
         public async Task<SutPointVm> GetAsync(int year)
         {
-            var tests = await _db.Tests.AsNoTracking()
-                .Select(t => new { t.TestID, t.TestName, t.SutCode })
-                .OrderBy(t => t.TestName)
+            // SUT puanı istatistik girilen teste verilir: test grupları (ana test) ve henüz
+            // gruba alınmamış reaktifler. Gruptaki ürünler, kalibratör/kontrol/sarf listelenmez.
+            var tumu = await _db.Tests.AsNoTracking()
+                .Select(t => new { t.TestID, t.TestName, t.SutCode, t.SgkSutKodu, t.Kategori, t.Platform, t.AnaTestID })
                 .ToListAsync();
+
+            var altlar = tumu.Where(t => t.AnaTestID.HasValue)
+                             .GroupBy(t => t.AnaTestID!.Value)
+                             .ToDictionary(g => g.Key, g => g.ToList());
+
+            var tests = tumu
+                .Where(t => t.AnaTestID == null)
+                .Select(t => new
+                {
+                    T = t,
+                    Grup = altlar.ContainsKey(t.TestID) || t.Kategori == TestGrupService.AnaKategori
+                })
+                .Where(x => x.Grup || TestGrupService.ReaktifMi(x.T.TestName, x.T.Kategori))
+                .OrderBy(x => x.T.TestName, StringComparer.Create(new System.Globalization.CultureInfo("tr-TR"), true))
+                .ToList();
 
             var points = await _db.TestSutPoints.AsNoTracking()
                 .Where(p => p.Year == year)
@@ -37,19 +53,40 @@ namespace CRMOzem.Business.Services
             return new SutPointVm
             {
                 Year = year,
-                Rows = tests.Select(t => new SutPointRowVm
+                Rows = tests.Select(x => new SutPointRowVm
                 {
-                    TestID = t.TestID,
-                    TestName = t.TestName,
-                    SutCode = t.SutCode,
-                    Point = map.TryGetValue(t.TestID, out var pt) ? pt : (decimal?)null
+                    TestID = x.T.TestID,
+                    TestName = x.T.TestName,
+                    SutCode = x.T.SutCode,
+                    SgkSutKodu = x.T.SgkSutKodu,
+                    Platform = x.Grup ? null : x.T.Platform,
+                    Grup = x.Grup,
+                    Referanslar = x.Grup
+                        ? (altlar.TryGetValue(x.T.TestID, out var l) ? l : new())
+                            .Select(u => u.SutCode).Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c!).Distinct().ToList()
+                        : (string.IsNullOrWhiteSpace(x.T.SutCode) ? new() : new List<string> { x.T.SutCode! }),
+                    Point = map.TryGetValue(x.T.TestID, out var pt) ? pt : (decimal?)null
                 }).ToList()
             };
         }
 
         // Upsert: aynı (TestID, Year) varsa update, yoksa insert
-        public async Task SaveAsync(int year, Dictionary<int, decimal?> pointsByTestId)
+        public async Task SaveAsync(int year, Dictionary<int, decimal?> pointsByTestId, Dictionary<int, string?>? sgkKodlari = null)
         {
+            // SGK SUT kodları (yıldan bağımsız, testin kendisinde tutulur); yalnızca değişenler yazılır
+            if (sgkKodlari != null && sgkKodlari.Count > 0)
+            {
+                var ids = sgkKodlari.Keys.ToList();
+                var testler = await _db.Tests.Where(t => ids.Contains(t.TestID)).ToListAsync();
+                foreach (var t in testler)
+                {
+                    var yeni = CRMOzem.Business.Helpers.SutKodu.Anahtar(sgkKodlari[t.TestID]);
+                    var yeniDeger = yeni == "" ? null : (yeni.Length > 30 ? yeni[..30] : yeni);
+                    if (CRMOzem.Business.Helpers.SutKodu.Anahtar(t.SgkSutKodu) != (yeniDeger ?? ""))
+                        t.SgkSutKodu = yeniDeger;
+                }
+            }
+
             var testIds = pointsByTestId.Keys.ToList();
 
             var existing = await _db.TestSutPoints

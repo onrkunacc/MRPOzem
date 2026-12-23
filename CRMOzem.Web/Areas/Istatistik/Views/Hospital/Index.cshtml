@@ -1,427 +1,128 @@
-﻿@model CRMOzem.Core.ViewModels.HospitalListVm
-@using System.Text.Json
-@using System.Text.Json.Serialization
-@using System.Globalization
-
+@model CRMOzem.Core.ViewModels.HospitalListVm
 @{
     ViewData["Title"] = "Hastane Listesi";
     Layout = "~/Views/Shared/_Layout.cshtml";
-    var tr = CultureInfo.GetCultureInfo("tr-TR");
-
-    var flat = Model.Hospitals.Select(m => new
-    {
-        id = m.HospitalID,
-        name = m.HospitalName ?? "",
-        address = m.Address ?? "",
-        phone = m.Phone ?? "",
-        aktif = m.AktifBirimSayisi,
-        toplam = m.ToplamBirimKaydi,
-        birimler = m.AktifBirimAdlari,
-        test = m.TestTemplateSayisi,
-        son = m.SonVeriTarihi.HasValue ? m.SonVeriTarihi.Value.ToString("MM.yyyy") : ""
-    });
-
-    var json = JsonSerializer.Serialize(flat, new JsonSerializerOptions
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    });
+    var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    string Ay(DateTime? d) => d.HasValue ? tr.TextInfo.ToTitleCase(d.Value.ToString("MMM yyyy", tr)) : "—";
+    var buAy = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    var aktifSayi = Model.Hospitals.Count(h => h.Aktif);
 }
 
-<link rel="stylesheet" href="~/css/admin-dashboard.css" asp-append-version="true" />
-<link rel="stylesheet" href="~/css/admin-expense.css" asp-append-version="true" />
-<link rel="stylesheet" href="~/css/hospital-list.css" asp-append-version="true" />
-
-<div class="ad-wrapper">
-
-    <!-- ═══ BAŞLIK ═══ -->
-    <div class="ad-greeting" style="display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
-        <div style="flex:1;">
-            <h1>🏥 Hastane Listesi</h1>
-            <p>Sisteme tanımlı tüm hastaneler, aktif birim sayıları ve veri durumu</p>
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <h1>Hastane Listesi</h1>
+            <p>Hastaneler, çalışılan birimler, test seti ve istatistik durumu.</p>
         </div>
-        <a asp-action="Create" class="btn-grad-primary">
-            <i class="fe fe-plus"></i> Yeni Hastane
-        </a>
-    </div>
-
-    <!-- ═══ KPI ═══ -->
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-xl-3">
-            <div class="kpi-card kpi-primary">
-                <div class="kpi-icon">🏥</div>
-                <div class="kpi-label">Toplam Hastane</div>
-                <div class="kpi-value">@Model.Summary.ToplamHastane</div>
-                <div class="kpi-sub">kayıtlı</div>
-            </div>
-        </div>
-        <div class="col-6 col-xl-3">
-            <div class="kpi-card kpi-success">
-                <div class="kpi-icon">🧪</div>
-                <div class="kpi-label">Aktif Birim Toplamı</div>
-                <div class="kpi-value">@Model.Summary.AktifBirimToplam</div>
-                <div class="kpi-sub">hastane × birim</div>
-            </div>
-        </div>
-        <div class="col-6 col-xl-3">
-            <div class="kpi-card kpi-info">
-                <div class="kpi-icon">📊</div>
-                <div class="kpi-label">Verisi Olan Hastane</div>
-                <div class="kpi-value">@Model.Summary.VerisiOlanHastane</div>
-                <div class="kpi-sub">aylık veri girilen</div>
-            </div>
-        </div>
-        <div class="col-6 col-xl-3">
-            <div class="kpi-card kpi-warning">
-                <div class="kpi-icon">📋</div>
-                <div class="kpi-label">Test Tanımlı</div>
-                <div class="kpi-value">@Model.Summary.TestTanimliHastane</div>
-                <div class="kpi-sub">test şablonu var</div>
-            </div>
+        <div class="ym-ust-sag">
+            <a class="ym-btn ym-btn-ana" asp-action="Create"><i class="fe fe-plus"></i> Yeni hastane</a>
         </div>
     </div>
 
-    <!-- ═══ FİLTRE + ARAMA ═══ -->
-    <div class="glass-card no-hover mb-3">
-        <div class="row g-2 align-items-end">
-            <div class="col-12 col-md-5">
-                <label class="filter-label">🔍 Arama</label>
-                <input type="text" id="q" class="form-control form-control-sm"
-                       placeholder="Hastane adı, adres veya telefon ile ara..." />
-            </div>
-            <div class="col-6 col-md-3">
-                <label class="filter-label">Birim Durumu</label>
-                <select id="birimFilter" class="form-select form-select-sm">
-                    <option value="all">Tümü</option>
-                    <option value="hasActive">Aktif Birimi Olanlar</option>
-                    <option value="noActive">Aktif Birimi Olmayanlar</option>
-                </select>
-            </div>
-            <div class="col-6 col-md-2">
-                <label class="filter-label">Görünüm</label>
-                <div class="btn-group btn-group-sm w-100" role="group">
-                    <button type="button" class="btn view-toggle active" data-view="card">
-                        <i class="fe fe-grid"></i>
-                    </button>
-                    <button type="button" class="btn view-toggle" data-view="table">
-                        <i class="fe fe-list"></i>
-                    </button>
-                </div>
-            </div>
-            <div class="col-6 col-md-2">
-                <label class="filter-label">Sayfa Boyutu</label>
-                <select id="pageSize" class="form-select form-select-sm">
-                    <option>12</option>
-                    <option selected>24</option>
-                    <option>48</option>
-                    <option>96</option>
-                </select>
-            </div>
-        </div>
+    <div class="ym-izgara ym-izgara-4" style="margin-bottom:1rem">
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Hastane</div><div class="ym-kpi-deger">@aktifSayi</div><div class="ym-kpi-alt">aktif · @(Model.Hospitals.Count - aktifSayi) pasif</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Test seti tanımlı</div><div class="ym-kpi-deger">@Model.Summary.TestTanimliHastane</div><div class="ym-kpi-alt">en az bir aktif test</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">İstatistik giren</div><div class="ym-kpi-deger">@Model.Summary.VerisiOlanHastane</div><div class="ym-kpi-alt">en az bir ay girilmiş</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Aktif birim</div><div class="ym-kpi-deger">@Model.Summary.AktifBirimToplam</div><div class="ym-kpi-alt">hastane × birim</div></div>
     </div>
 
-    <!-- ═══ İÇERİK ═══ -->
-    <div class="glass-card no-hover">
-        <div class="section-title">
-            <h5>📂 Hastaneler</h5>
-            <span class="badge-soft" id="totalBadge">0 kayıt</span>
+    <div class="ym-kart">
+        <div class="ym-arac">
+            <div class="ym-ara">
+                <i class="fe fe-search"></i>
+                <input type="search" id="hl-ara" class="ym-girdi" placeholder="Hastane, birim, adres ya da ihale no…" aria-label="Ara" />
+            </div>
+            <div class="ym-segment" role="radiogroup" aria-label="Durum">
+                <label><input type="radio" name="hl-durum" value="1" checked /><span>Aktif <small>@aktifSayi</small></span></label>
+                <label><input type="radio" name="hl-durum" value="0" /><span>Pasif <small>@(Model.Hospitals.Count - aktifSayi)</small></span></label>
+                <label><input type="radio" name="hl-durum" value="" /><span>Tümü</span></label>
+            </div>
+            <span class="ym-soluk tg-kucuk" style="margin-left:auto"><b id="hl-sayi">0</b> hastane</span>
         </div>
-
-        <!-- Kart görünümü -->
-        <div id="cardView" class="row g-3"></div>
-
-        <!-- Tablo görünümü -->
-        <div id="tableView" class="d-none">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle ae-table">
-                    <thead>
-                        <tr>
-                            <th>Hastane</th>
-                            <th>İletişim</th>
-                            <th class="text-center">Aktif Birim</th>
-                            <th>Birimler</th>
-                            <th class="text-center">Son Veri</th>
-                            <th class="text-end">İşlemler</th>
+        <div class="ym-tablo-kap">
+            <table class="ym-tablo hl-tablo">
+                <thead>
+                    <tr>
+                        <th>Hastane</th>
+                        <th>Birimler</th>
+                        <th class="ym-sayi-h">Aktif test</th>
+                        <th>Son istatistik</th>
+                        <th class="ym-sayi-h">Son 12 ay</th>
+                        <th>İhale</th>
+                        <th class="ym-sayi-h"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var h in Model.Hospitals)
+                    {
+                        var gecikme = h.SonVeriTarihi.HasValue ? (buAy.Year - h.SonVeriTarihi.Value.Year) * 12 + buAy.Month - h.SonVeriTarihi.Value.Month : (int?)null;
+                        var ara = (h.HospitalName + " " + string.Join(" ", h.AktifBirimAdlari) + " " + h.Address + " " + h.IhaleNumarasi).ToLower(tr);
+                        <tr data-ara="@ara" data-aktif="@(h.Aktif ? "1" : "0")">
+                            <td>
+                                <a asp-action="Edit" asp-route-id="@h.HospitalID" class="hts-ad">@h.HospitalName</a>
+                                @if (!h.Aktif) { <span class="ym-durum ym-durum-pasif">pasif</span> }
+                                @if (!string.IsNullOrWhiteSpace(h.Address) || !string.IsNullOrWhiteSpace(h.Phone))
+                                {
+                                    <div class="tg-kucuk ym-soluk">@string.Join(" · ", new[] { h.Address, h.Phone }.Where(x => !string.IsNullOrWhiteSpace(x)))</div>
+                                }
+                            </td>
+                            <td>
+                                @if (h.AktifBirimAdlari.Count == 0) { <span class="ym-soluk tg-kucuk">—</span> }
+                                else
+                                {
+                                    <div class="tg-refler">@foreach (var b in h.AktifBirimAdlari) { <span class="hl-birim">@b</span> }</div>
+                                }
+                            </td>
+                            <td class="ym-sayi-h">
+                                <a asp-controller="HospitalTestSet" asp-action="Index" asp-route-hospitalId="@h.HospitalID" title="Test setini aç">@(h.TestTemplateSayisi == 0 ? "tanımla" : h.TestTemplateSayisi.ToString())</a>
+                            </td>
+                            <td class="tg-kucuk">
+                                @if (gecikme is null) { <span class="ym-soluk">girilmedi</span> }
+                                else
+                                {
+                                    <span class="@(gecikme > 2 ? "tg-uyari-yazi" : "")">@Ay(h.SonVeriTarihi)</span>
+                                }
+                            </td>
+                            <td class="ym-sayi-h">@(h.Son12AyKullanim == 0 ? "—" : h.Son12AyKullanim.ToString("N0", tr))</td>
+                            <td class="tg-kucuk">
+                                @if (h.IhaleTarihi.HasValue || !string.IsNullOrWhiteSpace(h.IhaleNumarasi))
+                                {
+                                    <div>@h.IhaleTarihi?.ToString("dd.MM.yyyy")</div>
+                                    <div class="ym-soluk">@h.IhaleNumarasi</div>
+                                }
+                                else { <span class="ym-soluk">—</span> }
+                            </td>
+                            <td class="ym-sayi-h hl-islem">
+                                <a class="ym-ikon-btn" asp-controller="HospitalBirim" asp-action="Index" asp-route-hospitalId="@h.HospitalID" title="Birimler"><i class="fe fe-grid"></i></a>
+                                <a class="ym-ikon-btn" asp-controller="Report" asp-action="Index" asp-route-hastaneId="@h.HospitalID" title="Kullanım raporu"><i class="fe fe-bar-chart-2"></i></a>
+                                <a class="ym-ikon-btn" asp-action="Edit" asp-route-id="@h.HospitalID" title="Düzenle"><i class="fe fe-edit-2"></i></a>
+                            </td>
                         </tr>
-                    </thead>
-                    <tbody id="tableBody"></tbody>
-                </table>
-            </div>
-        </div>
-
-        <div id="emptyState" class="empty-state d-none">
-            <div class="icon">🏥</div>
-            <div>Filtreye uygun hastane bulunamadı.</div>
-        </div>
-
-        <!-- Sayfalama -->
-        <div class="d-flex justify-content-between align-items-center mt-3 flex-wrap gap-2">
-            <small class="text-muted" id="pageInfo">Sayfa 1 / 1</small>
-            <nav>
-                <ul class="pagination pagination-glass mb-0" id="pager"></ul>
-            </nav>
+                    }
+                </tbody>
+            </table>
+            <div class="ym-bos hl-bos" hidden>Eşleşen hastane yok.</div>
         </div>
     </div>
-
-</div>
-
-<div id="af" class="d-none">
-    <form method="post">
-        @Html.AntiForgeryToken()
-    </form>
 </div>
 
 @section Scripts {
     <script>
         (function () {
-            const trTR = 'tr-TR';
-            const raw = @Html.Raw(json);
-
-            const state = {
-                q: '',
-                birimFilter: 'all',
-                view: 'card',
-                page: 1,
-                pageSize: 24
-            };
-
-            const els = {
-                q: document.getElementById('q'),
-                birimFilter: document.getElementById('birimFilter'),
-                pageSize: document.getElementById('pageSize'),
-                cardView: document.getElementById('cardView'),
-                tableView: document.getElementById('tableView'),
-                tableBody: document.getElementById('tableBody'),
-                emptyState: document.getElementById('emptyState'),
-                pager: document.getElementById('pager'),
-                pageInfo: document.getElementById('pageInfo'),
-                totalBadge: document.getElementById('totalBadge'),
-                toggles: document.querySelectorAll('.view-toggle')
-            };
-
-            let t = null;
-            els.q.addEventListener('input', () => {
-                clearTimeout(t);
-                t = setTimeout(() => { state.q = (els.q.value || '').trim(); state.page = 1; render(); }, 200);
-            });
-            els.birimFilter.addEventListener('change', () => { state.birimFilter = els.birimFilter.value; state.page = 1; render(); });
-            els.pageSize.addEventListener('change', () => { state.pageSize = parseInt(els.pageSize.value, 10) || 24; state.page = 1; render(); });
-
-            els.toggles.forEach(b => b.addEventListener('click', () => {
-                els.toggles.forEach(x => x.classList.remove('active'));
-                b.classList.add('active');
-                state.view = b.dataset.view;
-                render();
-            }));
-
-            function filterData(data) {
-                const q = state.q.toLocaleLowerCase(trTR);
-                return data.filter(x => {
-                    if (q) {
-                        const blob = (x.name + ' ' + x.address + ' ' + x.phone).toLocaleLowerCase(trTR);
-                        if (!blob.includes(q)) return false;
-                    }
-                    if (state.birimFilter === 'hasActive' && x.aktif <= 0) return false;
-                    if (state.birimFilter === 'noActive' && x.aktif > 0) return false;
-                    return true;
+            var ara = document.getElementById('hl-ara'), sayi = document.getElementById('hl-sayi'), bos = document.querySelector('.hl-bos');
+            var satirlar = Array.prototype.slice.call(document.querySelectorAll('.hl-tablo tbody tr'));
+            function suz() {
+                var q = (ara.value || '').trim().toLocaleLowerCase('tr-TR');
+                var d = document.querySelector('input[name=hl-durum]:checked').value, n = 0;
+                satirlar.forEach(function (tr) {
+                    var g = (!q || tr.dataset.ara.indexOf(q) >= 0) && (!d || tr.dataset.aktif === d);
+                    tr.hidden = !g; if (g) n++;
                 });
+                sayi.textContent = n; bos.hidden = n > 0;
             }
-
-            function paginate(data) {
-                const total = data.length;
-                const size = state.pageSize;
-                const totalPages = Math.max(1, Math.ceil(total / size));
-                if (state.page > totalPages) state.page = totalPages;
-                const start = (state.page - 1) * size;
-                const items = data.slice(start, start + size);
-                return { items, total, totalPages, start, end: Math.min(start + size, total) };
-            }
-
-            function initials(name) {
-                return (name || '??').trim().split(/\s+/).slice(0, 2).map(s => s[0] || '').join('').toUpperCase();
-            }
-
-            function escapeHtml(s) {
-                return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-            }
-
-            function birimChips(arr, max = 5) {
-                if (!arr || arr.length === 0) {
-                    return '<span class="hl-no-birim">Aktif birim yok</span>';
-                }
-                const shown = arr.slice(0, max).map(b => `<span class="hl-chip">${escapeHtml(b)}</span>`).join('');
-                const extra = arr.length > max ? `<span class="hl-chip hl-chip-more">+${arr.length - max}</span>` : '';
-                return shown + extra;
-            }
-
-            function editUrl(id) { return '@Url.Action("Edit", "Hospital", new { area = "Istatistik" })/' + id; }
-            function deleteUrl(id) { return '@Url.Action("Delete", "Hospital", new { area = "Istatistik" })/' + id; }
-            function birimUrl(id) { return '@Url.Action("Index", "HospitalBirim", new { area = "Istatistik" })?hospitalId=' + id; }
-
-            function renderCards(items) {
-                els.cardView.innerHTML = '';
-                const token = (document.querySelector('#af input[name="__RequestVerificationToken"]') || {}).value || '';
-
-                const fr = document.createDocumentFragment();
-                items.forEach(x => {
-                    const col = document.createElement('div');
-                    col.className = 'col-12 col-md-6 col-xl-4';
-                    col.innerHTML = `
-                        <div class="hospital-card">
-                            <div class="hl-card-head">
-                                <div class="hl-avatar">${escapeHtml(initials(x.name))}</div>
-                                <div class="hl-head-info">
-                                    <div class="hl-name" title="${escapeHtml(x.name)}">${escapeHtml(x.name)}</div>
-                                    ${x.phone ? `<div class="hl-meta"><i class="fe fe-phone"></i> ${escapeHtml(x.phone)}</div>` : ''}
-                                    ${x.address ? `<div class="hl-meta"><i class="fe fe-map-pin"></i> ${escapeHtml(x.address)}</div>` : ''}
-                                </div>
-                            </div>
-
-                            <div class="hl-stats">
-                                <div class="hl-stat">
-                                    <div class="hl-stat-value">${x.aktif}</div>
-                                    <div class="hl-stat-label">Aktif Birim</div>
-                                </div>
-                                <div class="hl-stat">
-                                    <div class="hl-stat-value">${x.test}</div>
-                                    <div class="hl-stat-label">Test Şablonu</div>
-                                </div>
-                                <div class="hl-stat">
-                                    <div class="hl-stat-value">${x.son || '—'}</div>
-                                    <div class="hl-stat-label">Son Veri</div>
-                                </div>
-                            </div>
-
-                            <div class="hl-chips">${birimChips(x.birimler)}</div>
-
-                            <div class="hl-actions">
-                                <a href="${birimUrl(x.id)}" class="btn-detail" title="Birimler">
-                                    <i class="fe fe-grid"></i> Birimler
-                                </a>
-                                <a href="${editUrl(x.id)}" class="btn-detail" title="Düzenle">
-                                    <i class="fe fe-edit-2"></i> Düzenle
-                                </a>
-                                <form method="post" action="${deleteUrl(x.id)}" class="d-inline ms-auto">
-                                    <input type="hidden" name="__RequestVerificationToken" value="${token}">
-                                    <button type="submit" class="btn-delete-icon"
-                                            onclick="return confirm('${escapeHtml(x.name)} hastanesini silmek istediğinize emin misiniz?')"
-                                            title="Sil">
-                                        <i class="fe fe-trash-2"></i>
-                                    </button>
-                                </form>
-                            </div>
-                        </div>`;
-                    fr.appendChild(col);
-                });
-                els.cardView.appendChild(fr);
-            }
-
-            function renderTable(items) {
-                const token = (document.querySelector('#af input[name="__RequestVerificationToken"]') || {}).value || '';
-                const fr = document.createDocumentFragment();
-
-                items.forEach(x => {
-                    const tr = document.createElement('tr');
-                    tr.innerHTML = `
-                        <td>
-                            <div class="d-flex align-items-center gap-2">
-                                <div class="user-avatar-sm">${escapeHtml(initials(x.name))}</div>
-                                <div class="fw-semibold">${escapeHtml(x.name)}</div>
-                            </div>
-                        </td>
-                        <td>
-                            ${x.phone ? `<div class="small">${escapeHtml(x.phone)}</div>` : ''}
-                            ${x.address ? `<div class="small text-muted">${escapeHtml(x.address)}</div>` : ''}
-                            ${(!x.phone && !x.address) ? '<span class="text-muted small">—</span>' : ''}
-                        </td>
-                        <td class="text-center">
-                            <span class="islem-badge">${x.aktif} / ${x.toplam}</span>
-                        </td>
-                        <td>
-                            <div class="hl-chips-row">${birimChips(x.birimler, 4)}</div>
-                        </td>
-                        <td class="text-center">
-                            ${x.son ? `<span class="hl-date-chip">${x.son}</span>` : '<span class="text-muted small">—</span>'}
-                        </td>
-                        <td class="text-end">
-                            <a href="${birimUrl(x.id)}" class="btn-detail" title="Birimler">
-                                <i class="fe fe-grid"></i>
-                            </a>
-                            <a href="${editUrl(x.id)}" class="btn-detail" title="Düzenle">
-                                <i class="fe fe-edit-2"></i>
-                            </a>
-                            <form method="post" action="${deleteUrl(x.id)}" class="d-inline">
-                                <input type="hidden" name="__RequestVerificationToken" value="${token}">
-                                <button type="submit" class="btn-delete-icon"
-                                        onclick="return confirm('${escapeHtml(x.name)} hastanesini silmek istediğinize emin misiniz?')"
-                                        title="Sil">
-                                    <i class="fe fe-trash-2"></i>
-                                </button>
-                            </form>
-                        </td>`;
-                    fr.appendChild(tr);
-                });
-
-                els.tableBody.innerHTML = '';
-                els.tableBody.appendChild(fr);
-            }
-
-            function renderPager(totalPages) {
-                const ul = els.pager;
-                ul.innerHTML = '';
-                const p = state.page;
-
-                const makeItem = (label, page, disabled = false, active = false) => {
-                    const li = document.createElement('li');
-                    li.className = `page-item ${disabled ? 'disabled' : ''} ${active ? 'active' : ''}`;
-                    const a = document.createElement('a');
-                    a.className = 'page-link';
-                    a.href = '#';
-                    a.textContent = label;
-                    if (!disabled && !active) {
-                        a.addEventListener('click', e => { e.preventDefault(); state.page = page; render(); });
-                    }
-                    li.appendChild(a);
-                    return li;
-                };
-
-                ul.appendChild(makeItem('«', 1, p <= 1));
-                const start = Math.max(1, p - 2);
-                const end = Math.min(totalPages, p + 2);
-                for (let i = start; i <= end; i++) ul.appendChild(makeItem(String(i), i, false, i === p));
-                ul.appendChild(makeItem('»', totalPages, p >= totalPages));
-            }
-
-            function render() {
-                const filtered = filterData(raw);
-                const { items, total, totalPages, start, end } = paginate(filtered);
-
-                els.totalBadge.textContent = `${total} kayıt`;
-                els.pageInfo.textContent = `Sayfa ${state.page} / ${totalPages} · ${total ? (start + 1) : 0}-${end} / ${total}`;
-
-                if (state.view === 'card') {
-                    els.cardView.classList.remove('d-none');
-                    els.tableView.classList.add('d-none');
-                } else {
-                    els.cardView.classList.add('d-none');
-                    els.tableView.classList.remove('d-none');
-                }
-
-                if (items.length === 0) {
-                    els.emptyState.classList.remove('d-none');
-                    els.cardView.innerHTML = '';
-                    els.tableBody && (els.tableBody.innerHTML = '');
-                } else {
-                    els.emptyState.classList.add('d-none');
-                    if (state.view === 'card') renderCards(items);
-                    else renderTable(items);
-                }
-
-                renderPager(totalPages);
-            }
-
-            state.pageSize = parseInt(els.pageSize.value, 10) || 24;
-            render();
+            ara.addEventListener('input', suz);
+            document.querySelectorAll('input[name=hl-durum]').forEach(function (r) { r.addEventListener('change', suz); });
+            suz();
         })();
     </script>
 }

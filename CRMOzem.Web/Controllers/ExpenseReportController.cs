@@ -1,4 +1,5 @@
-﻿using CRMOzem.Business.Interfaces;
+﻿using CRMOzem.Business.Helpers;
+using CRMOzem.Business.Interfaces;
 using CRMOzem.Core.Enums;
 using CRMOzem.Core.Models;
 using CRMOzem.Core.ViewModels;
@@ -62,6 +63,14 @@ namespace CRMOzem.Web.Controllers
                 return RedirectToAction(nameof(Details), new { id = model.ReportId });
             }
 
+            var kategori = await MasrafKategoriDeposu.CozAsync(_context, model.KategoriId);
+            if (kategori == null)
+            {
+                TempData["Error"] = " Listeden bir kategori seçin.";
+                TempData["OpenAddModal"] = model.ReportId.ToString();
+                return RedirectToAction(nameof(Details), new { id = model.ReportId });
+            }
+
             try
             {
                 var ben = _userManager.GetUserId(User);
@@ -79,7 +88,8 @@ namespace CRMOzem.Web.Controllers
                 {
                     ReportId = model.ReportId,
                     Date = model.Date,
-                    Category = model.Category,
+                    Category = kategori.Value.TamAd,
+                    KategoriId = kategori.Value.Id,
                     Description = model.Description,
                     PaymentMethod = model.PaymentMethod,
                     Amount = model.Amount
@@ -132,7 +142,7 @@ namespace CRMOzem.Web.Controllers
 
             ViewBag.CalculatedTotal = report.ExpenseDetails.Sum(e => e.Amount);
             ViewBag.AddExpenseModel = new AddExpenseInputModel { ReportId = report.Id };
-            ViewBag.Kategoriler = await KategorilerAsync(user.Id);
+            ViewBag.MasrafKategorileri = await MasrafKategoriDeposu.SeceneklerAsync(_context);
             ViewBag.OncekiRapor = await _context.ExpenseReports.Where(r => r.UserId == user.Id && r.MonthYear < report.MonthYear)
                                         .OrderByDescending(r => r.MonthYear).Select(r => (int?)r.Id).FirstOrDefaultAsync();
             ViewBag.SonrakiRapor = await _context.ExpenseReports.Where(r => r.UserId == user.Id && r.MonthYear > report.MonthYear)
@@ -170,13 +180,17 @@ namespace CRMOzem.Web.Controllers
                                         .FirstOrDefaultAsync(e => e.Id == model.Id && e.Report.UserId == ben);
             if (expense == null) return NotFound("Masraf Bulunamadı.");
 
-            if (model.Amount <= 0 || string.IsNullOrWhiteSpace(model.Category))
+            var kategori = await MasrafKategoriDeposu.CozAsync(_context, model.KategoriId);
+            if (model.Amount <= 0 || kategori == null)
             {
-                TempData["Error"] = "Tutar ve kategori zorunlu.";
+                TempData["Error"] = "Tutar ve kategori zorunlu (kategoriyi listeden seçin).";
                 return RedirectToAction(nameof(Details), new { id = expense.ReportId });
             }
 
-            expense.Category = model.Category.Trim();
+            if (expense.KategoriId == null && !string.IsNullOrWhiteSpace(expense.Category) && expense.EskiKategori == null)
+                expense.EskiKategori = expense.Category.Length > 128 ? expense.Category[..128] : expense.Category;
+            expense.KategoriId = kategori.Value.Id;
+            expense.Category = kategori.Value.TamAd;
             expense.Description = model.Description?.Trim() ?? "";
             expense.PaymentMethod = model.PaymentMethod;
             expense.Amount = model.Amount;
@@ -234,15 +248,6 @@ namespace CRMOzem.Web.Controllers
             if (s.Contains(',') && s.Contains('.')) s = s.Replace(".", "").Replace(',', '.');
             else if (s.Contains(',')) s = s.Replace(',', '.');
             return decimal.TryParse(s, NumberStyles.Number, CultureInfo.InvariantCulture, out var d) ? Math.Round(d, 2) : null;
-        }
-
-        /// <summary>Kişinin daha önce kullandığı kategoriler + sık kullanılanlar (öneri listesi).</summary>
-        private async Task<List<string>> KategorilerAsync(string userId)
-        {
-            var kendi = await _context.ExpenseDetails.Where(e => e.Report.UserId == userId && e.Category != null)
-                .GroupBy(e => e.Category).OrderByDescending(g => g.Count()).Select(g => g.Key).Take(20).ToListAsync();
-            var temel = new[] { "Yakıt", "Yemek", "Konaklama", "Ulaşım", "Otopark", "Köprü / Otoyol", "Kargo", "Kırtasiye", "Temsil / Ağırlama", "Telefon / İnternet", "Diğer" };
-            return kendi.Concat(temel).Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
         }
 
         //[HttpPost]
@@ -478,12 +483,21 @@ namespace CRMOzem.Web.Controllers
                 return View(model); // ya da uyarı view'ı
             }
 
+            var kategori = await MasrafKategoriDeposu.CozAsync(_context, model.KategoriId)
+                           ?? await MasrafKategoriDeposu.MetindenBulAsync(_context, model.Category);
+            if (kategori == null && string.IsNullOrWhiteSpace(model.Category))
+            {
+                TempData["Error"] = "Kategori seçin.";
+                return View(model);
+            }
+
             report.ExpenseDetails.Add(new ExpenseDetail
             {
                 ReportId = model.ReportId,
                 Date = model.Date,
                 Description = model.Description,
-                Category = model.Category,
+                Category = kategori?.TamAd ?? model.Category!.Trim(),
+                KategoriId = kategori?.Id,
                 PaymentMethod = model.PaymentMethod,
                 Amount = model.Amount
             });

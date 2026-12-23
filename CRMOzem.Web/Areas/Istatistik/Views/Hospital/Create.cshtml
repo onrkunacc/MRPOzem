@@ -1,27 +1,56 @@
 ﻿@model CRMOzem.Core.ViewModels.HospitalCreateViewModel
 @{
-    ViewData["Title"] = "Yeni Hastane Ekle";
+    ViewData["Title"] = "Yeni Hastane";
     Layout = "~/Views/Shared/_Layout.cshtml";
 }
 
-<div class="card shadow-sm">
-    <div class="card-header">
-        <h5 class="mb-0"><i class="fa fa-plus-circle me-2"></i> Yeni Hastane</h5>
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Hastane Listesi</a>
+            <h1>Yeni hastane</h1>
+        </div>
     </div>
-    <div class="card-body">
-        <form asp-area="Istatistik" asp-controller="Hospital" asp-action="Create" method="post" class="row g-3">
-            @Html.AntiForgeryToken()
-
-            <div class="col-md-12">
-                <label asp-for="HospitalName" class="form-label">Hastane Adı</label>
-                <input asp-for="HospitalName" class="form-control" />
-                <span asp-validation-for="HospitalName" class="text-danger"></span>
+    <form asp-action="Create" method="post" class="ym-kart ist-form">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="ym-hata"></div>
+        <div class="ym-alan">
+            <label asp-for="HospitalName">Hastane adı *</label>
+            <input asp-for="HospitalName" class="ym-girdi" maxlength="150" autofocus />
+            <span asp-validation-for="HospitalName" class="ym-hata"></span>
+        </div>
+        <div class="ist-form-2">
+            <div class="ym-alan">
+                <label asp-for="IhaleTarihi">İhale tarihi</label>
+                <input asp-for="IhaleTarihi" type="date" class="ym-girdi" />
             </div>
-
-            <div class="col-12 text-end">
-                <a asp-area="Istatistik" asp-controller="Hospital" asp-action="Index" class="btn btn-outline-secondary"><i class="fa fa-arrow-left"></i> Geri</a>
-                <button type="submit" class="btn btn-success"><i class="fa fa-save"></i> Kaydet</button>
+            <div class="ym-alan">
+                <label asp-for="IhaleNumarasi">İhale numarası</label>
+                <input asp-for="IhaleNumarasi" class="ym-girdi" placeholder="ör. 2025/1847562" />
             </div>
-        </form>
-    </div>
+            <div class="ym-alan">
+                <label asp-for="Phone">Telefon</label>
+                <input asp-for="Phone" class="ym-girdi" />
+            </div>
+            <div class="ym-alan">
+                <label class="ym-etiket">Durum</label>
+                <label class="hl-anahtar-satir">
+                    <span class="hts-anahtar"><input asp-for="Aktif" type="checkbox" /><span></span></span>
+                    Aktif <span class="ym-soluk tg-kucuk">— pasif hastane istatistik takibinde ve seçimlerde geri planda kalır</span>
+                </label>
+            </div>
+        </div>
+        <div class="ym-alan">
+            <label asp-for="Address">Adres</label>
+            <textarea asp-for="Address" class="ym-girdi" rows="2"></textarea>
+        </div>
+        <div class="tg-alt-cubuk" style="justify-content:flex-start">
+            <button type="submit" class="ym-btn ym-btn-ana"><i class="fe fe-save"></i> Kaydet</button>
+            <a asp-action="Index" class="ym-btn ym-btn-sade">Vazgeç</a>
+        </div>
+    </form>
 </div>
+
+@section Scripts {
+    @await Html.PartialAsync("_ValidationScriptsPartial")
+}

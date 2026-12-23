@@ -9,7 +9,7 @@
     var toplam = kalemler.Sum(x => x.Amount);
     var odemeler = kalemler.GroupBy(x => x.PaymentMethod).Select(g => (Yontem: g.Key, Toplam: g.Sum(x => x.Amount))).OrderByDescending(x => x.Toplam).ToList();
     var kategoriler = kalemler.GroupBy(x => x.Category ?? "Diğer").Select(g => (Ad: g.Key, Toplam: g.Sum(x => x.Amount), Adet: g.Count())).OrderByDescending(x => x.Toplam).ToList();
-    var oneriler = (ViewBag.Kategoriler as List<string>) ?? new();
+    var secenekler = (ViewBag.MasrafKategorileri as List<CRMOzem.Core.ViewModels.MkSecenekVm>) ?? new();
     var ekleAc = TempData["OpenAddModal"] as string;
     string Odeme(PaymentMethod p) => p switch { PaymentMethod.Kart => "Kart", PaymentMethod.Nakit => "Nakit", PaymentMethod.Cari => "Cari", _ => p.ToString() };
     string OdemeIkon(PaymentMethod p) => p switch { PaymentMethod.Kart => "fe-credit-card", PaymentMethod.Nakit => "fe-dollar-sign", _ => "fe-briefcase" };
@@ -21,12 +21,18 @@
     <a class="ym-geri" asp-action="MonthlyReports"><i class="fe fe-arrow-left"></i> Masraf raporlarım</a>
     <div class="ym-ust">
         <div style="display:flex; align-items:center; gap:.5rem">
-            @if (ViewBag.OncekiRapor is int onceki) { <a class="ym-ikon-btn" asp-action="Details" asp-route-id="@onceki" title="Önceki ay"><i class="fe fe-chevron-left"></i></a> }
+            @if (ViewBag.OncekiRapor is int onceki)
+            {
+                <a class="ym-ikon-btn" asp-action="Details" asp-route-id="@onceki" title="Önceki ay"><i class="fe fe-chevron-left"></i></a>
+            }
             <div>
                 <h1>@Model.MonthYear.ToString("MMMM yyyy", tr)</h1>
                 <p>@kalemler.Count kalem · <b style="color:var(--ym-yazi)">@toplam.ToString("N2", tr) ₺</b></p>
             </div>
-            @if (ViewBag.SonrakiRapor is int sonraki) { <a class="ym-ikon-btn" asp-action="Details" asp-route-id="@sonraki" title="Sonraki ay"><i class="fe fe-chevron-right"></i></a> }
+            @if (ViewBag.SonrakiRapor is int sonraki)
+            {
+                <a class="ym-ikon-btn" asp-action="Details" asp-route-id="@sonraki" title="Sonraki ay"><i class="fe fe-chevron-right"></i></a>
+            }
         </div>
         <div class="ym-ust-sag">
             <a class="ym-btn" asp-action="ExportToExcel" asp-route-reportId="@Model.Id"><i class="fe fe-download"></i> Excel</a>
@@ -35,8 +41,14 @@
         </div>
     </div>
 
-    @if (TempData["SuccessMessage"] is string ok) { <div class="ym-bildirim"><i class="fe fe-check-circle"></i><span>@ok.Trim()</span></div> }
-    @if (TempData["Error"] is string hata) { <div class="ym-bildirim ym-bildirim-hata"><i class="fe fe-alert-circle"></i><span>@hata.Trim()</span></div> }
+    @if (TempData["SuccessMessage"] is string ok)
+    {
+        <div class="ym-bildirim"><i class="fe fe-check-circle"></i><span>@ok.Trim()</span></div>
+    }
+    @if (TempData["Error"] is string hata)
+    {
+        <div class="ym-bildirim ym-bildirim-hata"><i class="fe fe-alert-circle"></i><span>@hata.Trim()</span></div>
+    }
 
     @if (kalemler.Count > 0)
     {
@@ -52,7 +64,10 @@
                         <b>@k.Toplam.ToString("N0", tr) ₺</b>
                     </div>
                 }
-                @if (kategoriler.Count > 5) { <div class="ym-kisi-alt">+@(kategoriler.Count - 5) kategori daha</div> }
+                @if (kategoriler.Count > 5)
+                {
+                    <div class="ym-kisi-alt">+@(kategoriler.Count - 5) kategori daha</div>
+                }
             </div>
             <div class="ym-kart ym-kart-ic">
                 <div class="ym-etiket-kucuk" style="margin-bottom:.6rem">Ödeme şekli</div>
@@ -85,17 +100,24 @@
                         {
                             var disinda = e.Date.Month != Model.MonthYear.Month || e.Date.Year != Model.MonthYear.Year;
                             <tr>
-                                <td data-etiket="Tarih" style="white-space:nowrap">@e.Date.ToString("d MMM", tr) <span class="ym-kisi-alt">@e.Date.ToString("ddd", tr)</span>
-                                    @if (disinda) { <span class="ym-eslesme" title="Bu rapor ayının dışında">başka ay</span> }</td>
+                                <td data-etiket="Tarih" style="white-space:nowrap">
+                                    @e.Date.ToString("d MMM", tr) <span class="ym-kisi-alt">@e.Date.ToString("ddd", tr)</span>
+                                    @if (disinda)
+                                    {
+                                        <span class="ym-eslesme" title="Bu rapor ayının dışında">başka ay</span>
+                                    }
+                                </td>
                                 <td data-etiket="Kategori"><span class="ym-cip">@e.Category</span></td>
                                 <td data-etiket="Açıklama" class="ym-masraf-aciklama">@e.Description</td>
                                 <td data-etiket="Ödeme"><i class="fe @OdemeIkon(e.PaymentMethod) ym-soluk"></i> @Odeme(e.PaymentMethod)</td>
                                 <td data-etiket="Tutar" class="ym-sayi-h" style="font-weight:700; white-space:nowrap">@e.Amount.ToString("N2", tr) ₺</td>
                                 <td style="text-align:right; white-space:nowrap">
                                     <button type="button" class="ym-ikon-btn" title="Düzenle" data-duzenle
-                                            data-id="@e.Id" data-tarih="@e.Date.ToString("yyyy-MM-dd")" data-kategori="@e.Category"
+                                            data-id="@e.Id" data-tarih="@e.Date.ToString("yyyy-MM-dd")" data-kategori="@e.Category" data-kategori-id="@e.KategoriId"
                                             data-aciklama="@e.Description" data-tutar="@e.Amount.ToString("0.##", CultureInfo.InvariantCulture)"
-                                            data-odeme="@((int)e.PaymentMethod)"><i class="fe fe-edit-2"></i></button>
+                                            data-odeme="@((int)e.PaymentMethod)">
+                                        <i class="fe fe-edit-2"></i>
+                                    </button>
                                     <form asp-action="DeleteExpense" method="post" style="display:inline" onsubmit="return confirm('Bu masraf silinsin mi?');">
                                         <input type="hidden" name="expenseId" value="@e.Id" />
                                         <button type="submit" class="ym-ikon-btn" title="Sil"><i class="fe fe-trash-2"></i></button>
@@ -113,7 +135,36 @@
     </div>
 </div>
 
-<datalist id="kategoriOneri">@foreach (var k in oneriler) { <option value="@k"></option> }</datalist>
+@functions {
+    async Task KategoriSecici(string onEk, List<CRMOzem.Core.ViewModels.MkSecenekVm> secenekler)
+    {
+        <div class="ym-alan">
+            <label id="@(onEk)KatEtiket">Kategori</label>
+            <div role="radiogroup" aria-labelledby="@(onEk)KatEtiket">
+                @foreach (var grp in secenekler.GroupBy(s => s.UstAd ?? ""))
+                {
+                    <div class="mkg-grup">
+                        @if (grp.Key.Length > 0)
+                        {
+                            <div class="mkg-grup-ad">@grp.Key</div>
+                        }
+                        <div class="mkg-secenekler">
+                            @foreach (var k in grp)
+                            {
+                                <label class="mkg-secenek" title="@k.Aciklama">
+                                    <input type="radio" name="KategoriId" value="@k.Id" data-ipucu-metin="@k.Aciklama" required />
+                                    <span>@k.Ad</span>
+                                </label>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="mkg-ipucu" aria-live="polite"></div>
+            <div class="mkg-eski" hidden></div>
+        </div>
+    }
+}
 
 <!-- Ekle -->
 <dialog class="ym-dialog" id="ekleDialog" aria-labelledby="ekleBaslik">
@@ -126,15 +177,18 @@
                 <div class="ym-alan"><label for="eTarih">Tarih</label><input class="ym-girdi" id="eTarih" type="date" name="Date" value="@varsayilanTarih.ToString("yyyy-MM-dd")" required /></div>
                 <div class="ym-alan"><label for="eTutar">Tutar (₺)</label><input class="ym-girdi ym-tutar" id="eTutar" type="number" name="Amount" step="0.01" min="0.01" inputmode="decimal" required /></div>
             </div>
-            <div class="ym-alan"><label for="eKat">Kategori</label><input class="ym-girdi" id="eKat" name="Category" list="kategoriOneri" maxlength="128" required autocomplete="off" />
-                <div class="ym-hizli-kat">@foreach (var k in oneriler.Take(6)) { <button type="button" class="ym-cip" data-kat="@k">@k</button> }</div></div>
+            @{
+                await KategoriSecici("e", secenekler);
+            }
             <div class="ym-alan"><label for="eAciklama">Açıklama</label><input class="ym-girdi" id="eAciklama" name="Description" maxlength="512" required placeholder="Nereye, ne için" /></div>
-            <div class="ym-alan"><label>Ödeme</label>
+            <div class="ym-alan">
+                <label>Ödeme</label>
                 <div class="ym-yoklama ym-odeme-sec">
                     <label><input type="radio" name="PaymentMethod" value="3" checked /><span><i class="fe fe-credit-card"></i> Kart</span></label>
                     <label><input type="radio" name="PaymentMethod" value="2" /><span><i class="fe fe-dollar-sign"></i> Nakit</span></label>
                     <label><input type="radio" name="PaymentMethod" value="1" /><span><i class="fe fe-briefcase"></i> Cari</span></label>
-                </div></div>
+                </div>
+            </div>
         </div>
         <div class="ym-yapiskan-alt">
             <button type="button" class="ym-btn ym-btn-sade" data-kapat>Vazgeç</button>
@@ -157,14 +211,18 @@
                 <div class="ym-alan"><label for="dTarih">Tarih</label><input class="ym-girdi" id="dTarih" type="date" name="Date" required /></div>
                 <div class="ym-alan"><label for="dTutar">Tutar (₺)</label><input class="ym-girdi ym-tutar" id="dTutar" type="number" name="Amount" step="0.01" min="0.01" required /></div>
             </div>
-            <div class="ym-alan"><label for="dKat">Kategori</label><input class="ym-girdi" id="dKat" name="Category" list="kategoriOneri" maxlength="128" required /></div>
+            @{
+                await KategoriSecici("d", secenekler);
+            }
             <div class="ym-alan"><label for="dAciklama">Açıklama</label><input class="ym-girdi" id="dAciklama" name="Description" maxlength="512" required /></div>
-            <div class="ym-alan"><label>Ödeme</label>
+            <div class="ym-alan">
+                <label>Ödeme</label>
                 <div class="ym-yoklama ym-odeme-sec">
                     <label><input type="radio" name="PaymentMethod" value="3" /><span><i class="fe fe-credit-card"></i> Kart</span></label>
                     <label><input type="radio" name="PaymentMethod" value="2" /><span><i class="fe fe-dollar-sign"></i> Nakit</span></label>
                     <label><input type="radio" name="PaymentMethod" value="1" /><span><i class="fe fe-briefcase"></i> Cari</span></label>
-                </div></div>
+                </div>
+            </div>
         </div>
         <div class="ym-yapiskan-alt">
             <button type="button" class="ym-btn ym-btn-sade" data-kapat>Vazgeç</button>
@@ -174,7 +232,7 @@
 </dialog>
 
 @section Scripts {
-<script>
+    <script>
 (function () {
     var ekle = document.getElementById('ekleDialog'), duz = document.getElementById('duzenleDialog');
     var ekleForm = document.getElementById('ekleForm');
@@ -185,12 +243,17 @@
     document.querySelectorAll('[data-kapat]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });
     document.querySelectorAll('[data-ekle]').forEach(function (b) {
         b.addEventListener('click', function () {
-            ekleForm.reset(); ekleForm.UserConfirmed.value = 'false'; ac(ekle);
+            ekleForm.reset(); ekleForm.UserConfirmed.value = 'false'; ekleForm.querySelector('.mkg-ipucu').textContent = ''; ac(ekle);
             setTimeout(function () { document.getElementById('eTutar').focus(); }, 50);
         });
     });
-    document.querySelectorAll('[data-kat]').forEach(function (b) {
-        b.addEventListener('click', function () { document.getElementById('eKat').value = b.dataset.kat; document.getElementById('eAciklama').focus(); });
+    // Kategori seçilince kısa ipucu
+    document.querySelectorAll('.mkg-secenek input').forEach(function (r) {
+        r.addEventListener('change', function () {
+            var alan = r.closest('.ym-alan');
+            alan.querySelector('.mkg-ipucu').textContent = r.dataset.ipucuMetin || '';
+            alan.querySelector('.mkg-eski').hidden = true;
+        });
     });
 
     // Rapor ayı dışındaki tarih → onay
@@ -205,7 +268,14 @@
     document.querySelectorAll('[data-duzenle]').forEach(function (b) {
         b.addEventListener('click', function () {
             var f = document.getElementById('duzenleForm');
-            f.Id.value = b.dataset.id; f.Date.value = b.dataset.tarih; f.Category.value = b.dataset.kategori;
+            f.Id.value = b.dataset.id; f.Date.value = b.dataset.tarih;
+            var katId = b.dataset.kategoriId || '';
+            f.querySelectorAll('input[name="KategoriId"]').forEach(function (r) { r.checked = r.value === katId; });
+            var sec = f.querySelector('input[name="KategoriId"]:checked');
+            f.querySelector('.mkg-ipucu').textContent = sec ? (sec.dataset.ipucuMetin || '') : '';
+            var eski = f.querySelector('.mkg-eski');
+            eski.hidden = !!katId;
+            eski.textContent = katId ? '' : 'Eski kategori: "' + (b.dataset.kategori || '') + '" — kaydetmek için listeden bir kategori seçin.';
             f.Description.value = b.dataset.aciklama; f.Amount.value = b.dataset.tutar;
             f.querySelectorAll('input[name="PaymentMethod"]').forEach(function (r) { r.checked = r.value === b.dataset.odeme; });
             ac(duz);
@@ -214,8 +284,8 @@
 
     @if (!string.IsNullOrEmpty(ekleAc))
     {
-        <text>ekleForm.reset(); ac(ekle); setTimeout(function () { document.getElementById('eTutar').focus(); }, 50);</text>
+        <text>ekleForm.reset(); ac(ekle); setTimeout(function () { document.getElementById('eTutar').focus(); }, 50); </text>
     }
 })();
-</script>
+    </script>
 }

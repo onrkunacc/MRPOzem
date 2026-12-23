@@ -38,9 +38,17 @@ namespace CRMOzem.Business.Services
 
         private async Task<TestLookupCache> LoadTestLookupAsync(CancellationToken ct = default)
         {
-            var tests = await _context.Tests.AsNoTracking()
-                .Select(t => new { t.TestID, t.TestName, t.SutCode })
+            var testsHam = await _context.Tests.AsNoTracking()
+                .Select(t => new { t.TestID, t.TestName, t.SutCode, t.AnaTestID })
                 .ToListAsync(ct);
+
+            // Test grubu: Excel'de ürün (referans/ad) yazılmışsa satır grubun testine yazılır (ör. 07P4830 → TSH)
+            var adlar = testsHam.ToDictionary(t => t.TestID, t => t.TestName);
+            var tests = testsHam.Select(t =>
+            {
+                var hedef = t.AnaTestID.HasValue && adlar.ContainsKey(t.AnaTestID.Value) ? t.AnaTestID.Value : t.TestID;
+                return new { TestID = hedef, TestName = adlar[hedef], t.SutCode, KendiAdi = t.TestName };
+            }).ToList();
 
             var bySut = new Dictionary<string, (int, string, string?)>(StringComparer.OrdinalIgnoreCase);
             var byName = new Dictionary<string, (int, string, string?)>(StringComparer.OrdinalIgnoreCase);
@@ -54,9 +62,9 @@ namespace CRMOzem.Business.Services
                         bySut[key] = (t.TestID, t.TestName, t.SutCode);
                 }
 
-                if (!string.IsNullOrWhiteSpace(t.TestName))
+                if (!string.IsNullOrWhiteSpace(t.KendiAdi))
                 {
-                    var key = NormalizeName(t.TestName);
+                    var key = NormalizeName(t.KendiAdi);
                     if (!byName.ContainsKey(key))
                         byName[key] = (t.TestID, t.TestName, t.SutCode);
                 }

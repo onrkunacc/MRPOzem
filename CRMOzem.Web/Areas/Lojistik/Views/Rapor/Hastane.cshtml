@@ -23,17 +23,9 @@
         StokDurumu.Saglikli => "kt-badge-success",
         _ => "kt-badge-secondary"
     };
-    string DengeText(DengeDurumu d) => d switch
-    {
-        DengeDurumu.Dengeli => "Gönderim ile kullanım dengeli",
-        DengeDurumu.Birikiyor => "Kullanılandan fazla gönderilmiş — stok birikiyor",
-        DengeDurumu.Eriyor => "Gönderilenden fazla kullanılmış — stok eriyor",
-        DengeDurumu.KontrolEdilmeli => "Fark 3 katı aşıyor — gönderim ya da kullanım kayıtlarını kontrol edin",
-        _ => "Bu dönemde kullanım girişi yok"
-    };
     string Sayi(decimal d) => d.ToString("N0", tr);
 
-    var enBuyukAy = Math.Max(1m, Model.Aylar.Count == 0 ? 1m : Model.Aylar.Max(a => Math.Max(a.GonderilenTest, a.KullanilanTest)));
+    var enBuyukAy = Math.Max(1m, Model.Aylar.Count == 0 ? 1m : Model.Aylar.Max(a => a.KullanilanTest));
 }
 
 @await Html.PartialAsync("~/Views/Shared/_KotaDesignSystem.cshtml")
@@ -153,23 +145,31 @@
         </div>
     </div>
 
-    @* ═══ ÖZET ═══ *@
+    @* ═══ ÖZET: sayılan · kullanılan · kalan ═══ *@
     <div class="kt-kpi-grid">
         <div class="kt-kpi accent-dark">
             <div class="kt-kpi-head">
-                <div class="kt-kpi-label">Eldeki Stok</div>
+                <div class="kt-kpi-label">Sayılan</div>
+                <div class="kt-kpi-icon"><i class="fas fa-clipboard-check"></i></div>
+            </div>
+            <div class="kt-kpi-value">@(o.SayilanTest.HasValue ? Sayi(o.SayilanTest.Value) : "—")</div>
+            <div class="kt-kpi-foot">@(o.SonSayimTarihi.HasValue ? "test · " + o.SonSayimTarihi.Value.ToString("dd.MM.yyyy") + " sayımı" : "fiziki sayım yok")</div>
+        </div>
+        <div class="kt-kpi accent-primary">
+            <div class="kt-kpi-head">
+                <div class="kt-kpi-label">Kullanılan</div>
+                <div class="kt-kpi-icon"><i class="fas fa-vial"></i></div>
+            </div>
+            <div class="kt-kpi-value">@(o.SayimdanBeriKullanilan.HasValue ? Sayi(o.SayimdanBeriKullanilan.Value) : "—")</div>
+            <div class="kt-kpi-foot">test · sayımdan beri</div>
+        </div>
+        <div class="kt-kpi accent-pos">
+            <div class="kt-kpi-head">
+                <div class="kt-kpi-label">Kalan</div>
                 <div class="kt-kpi-icon"><i class="fas fa-boxes-stacked"></i></div>
             </div>
-            @if (o.StokTest.HasValue)
-            {
-                <div class="kt-kpi-value">@Sayi(o.StokTest.Value)</div>
-                <div class="kt-kpi-foot">test · @o.SayimliUrun ürünün sayımından</div>
-            }
-            else
-            {
-                <div class="kt-kpi-value" style="color:var(--kt-ink-400);">—</div>
-                <div class="kt-kpi-foot">fiziki sayım girilince hesaplanır</div>
-            }
+            <div class="kt-kpi-value">@(o.StokTest.HasValue ? Sayi(o.StokTest.Value) : "—")</div>
+            <div class="kt-kpi-foot">test · @o.SayimliUrun testin sayımından</div>
         </div>
         <div class="kt-kpi accent-warn">
             <div class="kt-kpi-head">
@@ -177,48 +177,24 @@
                 <div class="kt-kpi-icon"><i class="fas fa-hourglass-half"></i></div>
             </div>
             <div class="kt-kpi-value">@StokSure.Metin(o.StokAy)</div>
-            <div class="kt-kpi-foot">aylık tüketim @o.AylikTest.ToString("N0", tr) test</div>
-        </div>
-        <div class="kt-kpi accent-primary">
-            <div class="kt-kpi-head">
-                <div class="kt-kpi-label">Gönderilen</div>
-                <div class="kt-kpi-icon"><i class="fas fa-truck"></i></div>
-            </div>
-            <div class="kt-kpi-value">@Sayi(o.GonderilenTest)</div>
-            <div class="kt-kpi-foot">test · son @Model.DonemAy ay</div>
-        </div>
-        <div class="kt-kpi accent-pos">
-            <div class="kt-kpi-head">
-                <div class="kt-kpi-label">Kullanılan</div>
-                <div class="kt-kpi-icon"><i class="fas fa-vial"></i></div>
-            </div>
-            <div class="kt-kpi-value">@Sayi(o.KullanilanTest)</div>
-            <div class="kt-kpi-foot">test · son @Model.DonemAy ay</div>
+            <div class="kt-kpi-foot">aylık kullanım @o.AylikTest.ToString("N0", tr) test</div>
         </div>
     </div>
 
     @* ═══ AY AY ═══ *@
     <div class="kt-card">
         <div class="kt-flex-between" style="flex-wrap:wrap; gap:8px; margin-bottom:6px;">
-            <div style="font-weight:700; color:var(--kt-ink-900); font-size:14px;">Ay ay gönderim ve kullanım</div>
-            <div style="font-size:12.5px; color:var(--kt-ink-700);">
-                <i class="fas fa-scale-balanced" style="color:var(--kt-ink-400); margin-right:5px;"></i>@DengeText(o.Denge)
-                @if (o.Denge != DengeDurumu.Bilinmiyor)
-                {
-                    <strong style="margin-left:4px;">(@o.FarkTest.ToString("+#,0;-#,0;0", tr) test)</strong>
-                }
-            </div>
+            <div style="font-weight:700; color:var(--kt-ink-900); font-size:14px;">Ay ay kullanım (istatistik)</div>
+            <div style="font-size:12.5px; color:var(--kt-ink-500);">son @Model.DonemAy ay · @Sayi(o.KullanilanTest) test</div>
         </div>
 
         <div class="rp-grafik">
             @foreach (var a in Model.Aylar)
             {
-                var gh = (a.GonderilenTest * 100m / enBuyukAy).ToString("0", inv);
                 var kh = (a.KullanilanTest * 100m / enBuyukAy).ToString("0", inv);
 
                 <div class="rp-ay">
                     <div class="sutunlar">
-                        <div class="sutun g" style="height:@gh%" title="Gönderilen: @Sayi(a.GonderilenTest) test"><span>@Sayi(a.GonderilenTest)</span></div>
                         @if (a.KullanimGirildi)
                         {
                             <div class="sutun k" style="height:@kh%" title="Kullanılan: @Sayi(a.KullanilanTest) test"><span>@Sayi(a.KullanilanTest)</span></div>
@@ -234,7 +210,6 @@
         </div>
 
         <div class="rp-aciklama">
-            <span><i class="fas fa-square" style="color:#4338ca;"></i>Gönderilen (test)</span>
             <span><i class="fas fa-square" style="color:#0891b2;"></i>Kullanılan (test)</span>
             <span><i class="fas fa-square" style="color:#cbd5e1;"></i>Kullanım girişi yapılmamış ay</span>
         </div>
@@ -244,8 +219,8 @@
     <div class="kt-card kt-card-flush">
         <div style="padding:14px 20px; border-bottom:1px solid var(--kt-border); display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
             <div style="margin-right:auto;">
-                <div style="font-weight:700; color:var(--kt-ink-900); font-size:15px;">Ürünler</div>
-                <div style="font-size:12px; color:var(--kt-ink-500);">Stoğu en az yetecek olan en üstte</div>
+                <div style="font-weight:700; color:var(--kt-ink-900); font-size:15px;">Testler</div>
+                <div style="font-size:12px; color:var(--kt-ink-500);">Kalanı en az yetecek olan en üstte</div>
             </div>
             <input type="text" id="urunAra" class="kt-input" placeholder="Ürün ara…" style="width:220px;" />
         </div>
@@ -256,12 +231,12 @@
                 <table class="kt-table" id="urunTablo" data-sayfala="25">
                     <thead>
                         <tr>
-                            <th>Ürün</th>
-                            <th class="text-right">Eldeki Stok</th>
-                            <th class="text-right">Aylık Tüketim</th>
-                            <th class="text-center">Ne Kadar Yeter</th>
-                            <th class="text-right">Gönderilen</th>
+                            <th>Test</th>
+                            <th class="text-right">Sayılan</th>
                             <th class="text-right">Kullanılan</th>
+                            <th class="text-right">Kalan</th>
+                            <th class="text-right">Aylık Kullanım</th>
+                            <th class="text-center">Ne Kadar Yeter</th>
                             <th>Durum</th>
                         </tr>
                     </thead>
@@ -278,18 +253,20 @@
                                         <div style="font-size:11px; color:var(--kt-ink-400);">@u.ReferenceNumber</div>
                                     }
                                 </td>
+                                <td class="text-right">@(u.SayilanTest.HasValue ? Sayi(u.SayilanTest.Value) : "—")</td>
+                                <td class="text-right">@(u.SayimdanBeriKullanilan.HasValue ? Sayi(u.SayimdanBeriKullanilan.Value) : "—")</td>
                                 <td class="text-right">
                                     @if (u.KayitTutarsiz)
                                     {
-                                        <span style="color:var(--kt-warn-700); font-size:12.5px;" title="Sayımdan sonra kaydedilen kullanım, sayım + gönderimden fazla — gönderim kaydı eksik olabilir">kayıt tutarsız</span>
+                                        <span style="color:var(--kt-warn-700); font-size:12.5px;" title="Sayımdan sonra kullanılan, sayılandan fazla: arada ürün gelmiş">yeni sayım gerekli</span>
                                     }
                                     else if (u.StokTest.HasValue)
                                     {
-                                        <strong style="@(u.StokTest < 0 ? "color:var(--kt-neg);" : "")" title="@(u.StokTest < 0 ? "Sayımdan sonra kaydedilen kullanım, gönderimden fazla" : "")">@u.StokTest.Value.ToString("N0", tr)</strong> <span class="text-muted" style="font-size:11px;">@u.Birim</span>
+                                        <strong>@u.StokTest.Value.ToString("N0", tr)</strong>
                                     }
                                     else
                                     {
-                                        <span style="color:var(--kt-warn-700); font-size:12.5px;" title="Fiziki sayım girilmeden stok hesaplanmaz">sayım yok</span>
+                                        <span style="color:var(--kt-warn-700); font-size:12.5px;">sayım yok</span>
                                     }
                                 </td>
                                 <td class="text-right">@u.AylikTest.ToString("N0", tr)</td>
@@ -301,17 +278,6 @@
                                     else
                                     {
                                         <span class="text-muted">—</span>
-                                    }
-                                </td>
-                                <td class="text-right">@u.GonderilenTest.ToString("N0", tr)</td>
-                                <td class="text-right">
-                                    @if (u.KullanimTakipli)
-                                    {
-                                        @u.KullanilanTest.ToString("N0", tr)
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted" title="Bu ürünün kullanımı girilmiyor; tüketim gönderimden tahmin edilir">—</span>
                                     }
                                 </td>
                                 <td><span class="kt-badge @(u.StokTest.HasValue ? DurumCls(u.Durum) : "kt-badge-secondary")">@(u.StokTest.HasValue ? DurumText(u.Durum) : "Sayım yok")</span></td>

@@ -1,5 +1,6 @@
 ﻿using ClosedXML.Excel;
 using CRMOzem.Business.Interfaces;
+using CRMOzem.Business.Services;
 using CRMOzem.Core.Models;
 using CRMOzem.Core.ViewModels;
 using CRMOzem.DataAccess.Context;
@@ -35,251 +36,73 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
             _kayService = kayService;
         }
 
+        /// <summary>Kullanım raporu: girilen istatistikten test ya da hastane bazında aylık kullanım.</summary>
         [HttpGet]
-        public async Task<IActionResult> Index(int? hospitalId, DateTime? startDate, DateTime? endDate, CancellationToken ct)
+        public async Task<IActionResult> Index(int? hastaneId, int? testId, DateTime? bas, DateTime? bit, string? gorunum, CancellationToken ct)
         {
-            try
-            {
-                await LoadHospitalsAsync(hospitalId);
-                ViewBag.StartDate = startDate;
-                ViewBag.EndDate = endDate;
-
-                if (hospitalId == null || hospitalId <= 0)
-                    return View(model: null);
-
-                var vm = await _kayService.BuildAsync(hospitalId.Value, startDate, endDate, ct);
-                return View(vm);
-            }
-            catch (Exception ex)
-            {
-                TempData["Error"] = "Rapor yüklenemedi: " + ex.Message;
-                await LoadHospitalsAsync(hospitalId);
-                return View(model: null);
-            }
+            var vm = await new KullanimRaporService(_context).HesaplaAsync(hastaneId, testId, bas, bit, gorunum, ct);
+            return View(vm);
         }
 
         [HttpGet]
-        public async Task<IActionResult> ExportExcel(int hospitalId, DateTime? startDate, DateTime? endDate, CancellationToken ct)
+        public async Task<IActionResult> ExportExcel(int? hastaneId, int? testId, DateTime? bas, DateTime? bit, string? gorunum, CancellationToken ct)
         {
-            try
+            var vm = await new KullanimRaporService(_context).HesaplaAsync(hastaneId, testId, bas, bit, gorunum, ct);
+            var tr = CultureInfo.GetCultureInfo("tr-TR");
+
+            using var wb = new XLWorkbook();
+            var ws = wb.Worksheets.Add("Kullanım");
+            var sutun = vm.Aylar.Count + 4;
+
+            var baslik = "Kullanım raporu"
+                + (vm.HastaneAdi != null ? " — " + vm.HastaneAdi : " — tüm hastaneler")
+                + (vm.TestAdi != null ? " — " + vm.TestAdi : "");
+            ws.Cell(1, 1).Value = baslik;
+            ws.Cell(1, 1).Style.Font.Bold = true;
+            ws.Cell(1, 1).Style.Font.FontSize = 14;
+            ws.Cell(2, 1).Value = $"{vm.Baslangic.ToString("MMMM yyyy", tr)} – {vm.Bitis.ToString("MMMM yyyy", tr)} · oluşturma {DateTime.Now:dd.MM.yyyy HH:mm}";
+            ws.Cell(2, 1).Style.Font.FontColor = XLColor.Gray;
+
+            ws.Cell(4, 1).Value = vm.Gorunum == "hastane" ? "Hastane" : "Test";
+            for (var i = 0; i < vm.Aylar.Count; i++)
+                ws.Cell(4, i + 2).Value = tr.TextInfo.ToTitleCase(vm.Aylar[i].ToString("MMM yy", tr));
+            ws.Cell(4, vm.Aylar.Count + 2).Value = "Toplam";
+            ws.Cell(4, vm.Aylar.Count + 3).Value = "Ort./ay";
+            ws.Cell(4, vm.Aylar.Count + 4).Value = "Son ay %";
+            var ustSatir = ws.Range(4, 1, 4, sutun);
+            ustSatir.Style.Font.Bold = true;
+            ustSatir.Style.Fill.BackgroundColor = XLColor.FromArgb(241, 245, 249);
+
+            var r = 5;
+            foreach (var s in vm.Satirlar)
             {
-                var vm = await _kayService.BuildAsync(hospitalId, startDate, endDate, ct);
-
-                if (vm.Rows.Count == 0)
-                {
-                    TempData["Warning"] = "Bu hastane için aktif test bulunamadı.";
-                    return RedirectToAction(nameof(Index), new { hospitalId, startDate, endDate });
-                }
-
-                using var wb = new XLWorkbook();
-                var ws = wb.Worksheets.Add("Rapor");
-                var culture = new CultureInfo("tr-TR");
-
-                // Başlık
-                ws.Cell("A1").Value = $"{vm.HospitalName} — Stok ve Tüketim Raporu";
-                ws.Cell("A1").Style.Font.Bold = true;
-                ws.Cell("A1").Style.Font.FontSize = 14;
-                ws.Range("A1:I1").Merge();
-
-                var periyotText = vm.IsPeriyotFiltreli
-                    ? $"Dönem: {vm.ReferenceMonthLabel}"
-                    : $"Referans Ay: {vm.ReferenceMonthLabel}";
-
-                ws.Cell("A2").Value = $"Rapor Tarihi: {DateTime.Now:dd.MM.yyyy HH:mm}  •  {periyotText}";
-                ws.Cell("A2").Style.Font.Italic = true;
-                ws.Cell("A2").Style.Font.FontColor = XLColor.Gray;
-                ws.Range("A2:I2").Merge();
-
-                // Tablo başlıkları
-                var tuketimHeader = vm.IsPeriyotFiltreli ? "Aylık Ort. Tüketim" : "Geçen Ay Tüketim";
-                var gonderiHeader = vm.IsPeriyotFiltreli ? "Dönem Gönderilen" : "Toplam Gönderilen";
-                var kullanimHeader = vm.IsPeriyotFiltreli ? "Dönem Kullanılan" : "Toplam Kullanılan";
-
-                var headers = new[] {
-                    "Test Adı", "SUT Kodu", "Tip", gonderiHeader,
-                    kullanimHeader, "Stok", tuketimHeader,
-                    "Kaç Ay Yeter", "Durum"
-                };
-                for (int i = 0; i < headers.Length; i++)
-                {
-                    var cell = ws.Cell(4, i + 1);
-                    cell.Value = headers[i];
-                    cell.Style.Font.Bold = true;
-                    cell.Style.Fill.BackgroundColor = XLColor.FromArgb(241, 245, 249);
-                    cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-                    cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                }
-
-                int row = 5;
-                foreach (var r in vm.Rows)
-                {
-                    ws.Cell(row, 1).Value = r.TestName;
-                    ws.Cell(row, 2).Value = r.SutCode ?? "-";
-                    ws.Cell(row, 3).Value = r.GirisTipi.ToString();
-                    ws.Cell(row, 4).Value = r.ToplamGonderilen;
-                    ws.Cell(row, 5).Value = r.ToplamKullanilan;
-                    ws.Cell(row, 6).Value = r.Stok;
-                    ws.Cell(row, 7).Value = r.GecenAyTuketim;
-                    ws.Cell(row, 8).Value = r.KacAyYeter.HasValue ? r.KacAyYeter.Value.ToString("N1", culture) : "—";
-                    ws.Cell(row, 9).Value = r.DurumText;
-
-                    var bgColor = r.Durum switch
-                    {
-                        StokDurum.Kritik => XLColor.FromArgb(254, 226, 226),
-                        StokDurum.Uyari => XLColor.FromArgb(254, 243, 199),
-                        StokDurum.Iyi => XLColor.FromArgb(209, 250, 229),
-                        _ => XLColor.FromArgb(243, 244, 246)
-                    };
-
-                    ws.Range(row, 1, row, 9).Style.Fill.BackgroundColor = bgColor;
-                    ws.Range(row, 1, row, 9).Style.Border.BottomBorder = XLBorderStyleValues.Thin;
-                    ws.Range(row, 1, row, 9).Style.Border.BottomBorderColor = XLColor.FromArgb(229, 231, 235);
-
-                    ws.Cell(row, 9).Style.Font.Bold = true;
-                    ws.Range(row, 4, row, 8).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
-
-                    row++;
-                }
-
-                ws.Columns().AdjustToContents();
-                ws.Column(1).Width = Math.Min(40, ws.Column(1).Width);
-
-                using var stream = new MemoryStream();
-                wb.SaveAs(stream);
-                stream.Position = 0;
-
-                var periyotSuffix = vm.IsPeriyotFiltreli
-                    ? $"_{vm.StartDate:yyyyMM}_{vm.EndDate:yyyyMM}"
-                    : "";
-                var fileName = $"Rapor_{vm.HospitalName}{periyotSuffix}_{DateTime.Now:yyyyMMdd_HHmm}.xlsx";
-                const string contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-                return File(stream.ToArray(), contentType, fileName);
+                ws.Cell(r, 1).Value = s.Ad;
+                for (var i = 0; i < s.Aylik.Length; i++)
+                    if (s.Aylik[i] > 0) ws.Cell(r, i + 2).Value = s.Aylik[i];
+                ws.Cell(r, vm.Aylar.Count + 2).Value = s.Toplam;
+                ws.Cell(r, vm.Aylar.Count + 3).Value = Math.Round(s.Ortalama);
+                if (s.SonDegisim.HasValue) ws.Cell(r, vm.Aylar.Count + 4).Value = s.SonDegisim.Value / 100.0;
+                r++;
             }
-            catch (Exception ex)
-            {
-                TempData["Error"] = "Excel oluşturulamadı: " + ex.Message;
-                return RedirectToAction(nameof(Index), new { hospitalId, startDate, endDate });
-            }
-        }
+            ws.Cell(r, 1).Value = "Toplam";
+            for (var i = 0; i < vm.AyToplamlari.Length; i++) ws.Cell(r, i + 2).Value = vm.AyToplamlari[i];
+            ws.Cell(r, vm.Aylar.Count + 2).Value = vm.Toplam;
+            ws.Cell(r, vm.Aylar.Count + 3).Value = Math.Round(vm.AylikOrtalama);
+            ws.Range(r, 1, r, sutun).Style.Font.Bold = true;
+            ws.Range(r, 1, r, sutun).Style.Border.TopBorder = XLBorderStyleValues.Thin;
 
-        [HttpGet]
-        public async Task<IActionResult> ExportPdf(int hospitalId, DateTime? startDate, DateTime? endDate, CancellationToken ct)
-        {
-            try
-            {
-                var vm = await _kayService.BuildAsync(hospitalId, startDate, endDate, ct);
+            ws.Range(5, 2, r, vm.Aylar.Count + 3).Style.NumberFormat.Format = "#,##0";
+            ws.Range(5, vm.Aylar.Count + 4, r, vm.Aylar.Count + 4).Style.NumberFormat.Format = "+0%;-0%;0%";
+            ws.SheetView.FreezeRows(4);
+            ws.SheetView.FreezeColumns(1);
+            ws.Columns().AdjustToContents();
+            ws.Column(1).Width = Math.Min(45, ws.Column(1).Width);
 
-                if (vm.Rows.Count == 0)
-                {
-                    TempData["Warning"] = "Bu hastane için aktif test bulunamadı.";
-                    return RedirectToAction(nameof(Index), new { hospitalId, startDate, endDate });
-                }
-
-                QuestPDF.Settings.License = LicenseType.Community;
-                var culture = new CultureInfo("tr-TR");
-
-                var periyotText = vm.IsPeriyotFiltreli
-                    ? $"Dönem: {vm.ReferenceMonthLabel}"
-                    : $"Referans Ay: {vm.ReferenceMonthLabel}";
-
-                var tuketimHeader = vm.IsPeriyotFiltreli ? "Aylık Ort." : "Geçen Ay";
-                var gonderiHeader = vm.IsPeriyotFiltreli ? "Gönderilen" : "Gönderilen";
-                var kullanimHeader = vm.IsPeriyotFiltreli ? "Kullanılan" : "Kullanılan";
-
-                var document = Document.Create(container =>
-                {
-                    container.Page(page =>
-                    {
-                        page.Margin(25);
-                        page.Size(PageSizes.A4.Landscape());
-                        page.PageColor(Colors.White);
-
-                        page.Header().Column(col =>
-                        {
-                            col.Item().Text("Stok ve Tüketim Raporu").FontSize(16).SemiBold();
-                            col.Item().Text(vm.HospitalName).FontSize(11).FontColor(Colors.Grey.Medium);
-                            col.Item().Text($"{periyotText}  •  Toplam: {vm.ToplamTest} test  •  Kritik: {vm.KritikSayi}")
-                                .FontSize(9).FontColor(Colors.Grey.Medium);
-                        });
-
-                        page.Content().PaddingTop(10).Table(table =>
-                        {
-                            table.ColumnsDefinition(columns =>
-                            {
-                                columns.RelativeColumn(3);
-                                columns.RelativeColumn(1.2f);
-                                columns.RelativeColumn(1);
-                                columns.RelativeColumn(1.4f);
-                                columns.RelativeColumn(1.4f);
-                                columns.RelativeColumn(1.2f);
-                                columns.RelativeColumn(1.2f);
-                                columns.RelativeColumn(1.2f);
-                                columns.RelativeColumn(1);
-                            });
-
-                            table.Header(header =>
-                            {
-                                string[] h = { "Test", "SUT", "Tip", gonderiHeader, kullanimHeader, "Stok", tuketimHeader, "Kaç Ay", "Durum" };
-                                foreach (var t in h)
-                                {
-                                    header.Cell().Element(HeaderCellStyle).AlignCenter().Text(t).FontSize(8.5f);
-                                }
-                            });
-
-                            foreach (var r in vm.Rows)
-                            {
-                                var bg = r.Durum switch
-                                {
-                                    StokDurum.Kritik => Colors.Red.Lighten4,
-                                    StokDurum.Uyari => Colors.Yellow.Lighten3,
-                                    StokDurum.Iyi => Colors.Green.Lighten4,
-                                    _ => Colors.Grey.Lighten4
-                                };
-
-                                table.Cell().Element(c => DataCellStyle(c).Background(bg)).Text(r.TestName).FontSize(8);
-                                table.Cell().Element(c => DataCellStyle(c).Background(bg)).Text(r.SutCode ?? "-").FontSize(8);
-                                table.Cell().Element(c => DataCellStyle(c).Background(bg)).Text(r.GirisTipi.ToString()).FontSize(8);
-                                table.Cell().Element(c => DataCellStyle(c).Background(bg)).AlignRight().Text(r.ToplamGonderilen.ToString("N0", culture)).FontSize(8);
-                                table.Cell().Element(c => DataCellStyle(c).Background(bg)).AlignRight().Text(r.ToplamKullanilan.ToString("N0", culture)).FontSize(8);
-                                table.Cell().Element(c => DataCellStyle(c).Background(bg)).AlignRight().Text(r.Stok.ToString("N0", culture)).FontSize(8);
-                                table.Cell().Element(c => DataCellStyle(c).Background(bg)).AlignRight().Text(r.GecenAyTuketim.ToString("N0", culture)).FontSize(8);
-                                table.Cell().Element(c => DataCellStyle(c).Background(bg)).AlignRight().Text(r.KacAyYeter.HasValue ? r.KacAyYeter.Value.ToString("N1", culture) : "—").FontSize(8);
-                                table.Cell().Element(c => DataCellStyle(c).Background(bg)).AlignCenter().Text(r.DurumText).FontSize(8).SemiBold();
-                            }
-                        });
-
-                        page.Footer().AlignCenter().Text(x =>
-                        {
-                            x.Span($"Rapor Tarihi: {DateTime.Now:dd.MM.yyyy HH:mm} — Sayfa ").FontSize(8);
-                            x.CurrentPageNumber().FontSize(8);
-                            x.Span(" / ").FontSize(8);
-                            x.TotalPages().FontSize(8);
-                        });
-                    });
-                });
-
-                var pdfBytes = document.GeneratePdf();
-                var periyotSuffix = vm.IsPeriyotFiltreli
-                    ? $"_{vm.StartDate:yyyyMM}_{vm.EndDate:yyyyMM}"
-                    : "";
-                var pdfName = $"Rapor_{vm.HospitalName}{periyotSuffix}_{DateTime.Now:yyyyMMdd_HHmm}.pdf";
-                return File(pdfBytes, "application/pdf", pdfName);
-
-                static IContainer HeaderCellStyle(IContainer container)
-                    => container.DefaultTextStyle(x => x.SemiBold())
-                        .PaddingVertical(4).PaddingHorizontal(3)
-                        .Background(Colors.Grey.Lighten3)
-                        .BorderBottom(1).BorderColor(Colors.Grey.Medium);
-
-                static IContainer DataCellStyle(IContainer container)
-                    => container.PaddingVertical(3).PaddingHorizontal(3)
-                        .BorderBottom(0.3f).BorderColor(Colors.Grey.Lighten2);
-            }
-            catch (Exception ex)
-            {
-                TempData["Error"] = "PDF oluşturulamadı: " + ex.Message;
-                return RedirectToAction(nameof(Index), new { hospitalId, startDate, endDate });
-            }
+            using var stream = new MemoryStream();
+            wb.SaveAs(stream);
+            var ad = $"Kullanim_{(vm.HastaneAdi ?? "Tum")}_{vm.Baslangic:yyyyMM}-{vm.Bitis:yyyyMM}.xlsx";
+            foreach (var c in Path.GetInvalidFileNameChars()) ad = ad.Replace(c, '_');
+            return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ad);
         }
 
         [HttpGet]

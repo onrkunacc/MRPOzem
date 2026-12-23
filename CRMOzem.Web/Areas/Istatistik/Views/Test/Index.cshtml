@@ -1,449 +1,259 @@
-﻿@model IEnumerable<CRMOzem.Core.ViewModels.TestViewModel>
-@using CRMOzem.Core.Models
-
+﻿@model List<CRMOzem.Core.ViewModels.TestViewModel>
+@using CRMOzem.Core.ViewModels
 @{
     ViewData["Title"] = "Test Listesi";
     Layout = "~/Views/Shared/_Layout.cshtml";
-
-    var kategoriler = ViewBag.Kategoriler as List<string> ?? new List<string>();
-    var platformlar = ViewBag.Platformlar as List<string> ?? new List<string>();
-    var selectedSearch = ViewBag.SelectedSearch as string ?? "";
-    var selectedKategori = ViewBag.SelectedKategori as string ?? "";
-    var selectedPlatform = ViewBag.SelectedPlatform as string ?? "";
-    var selectedGirisTipi = ViewBag.SelectedGirisTipi as string ?? "";
-    var toplamKayit = Model.Count();
+    var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    var sira = StringComparer.Create(tr, true);
+    var altlar = Model.Where(t => t.AnaTestID.HasValue).ToLookup(t => t.AnaTestID!.Value);
+    var gruplar = Model.Where(t => t.Tur == "grup").OrderBy(t => t.TestName, sira).ToList();
+    var grupsuz = Model.Where(t => t.Tur == "grupsuz").OrderBy(t => t.TestName, sira).ToList();
+    var diger = Model.Where(t => t.Tur == "diger").OrderBy(t => t.TestName, sira).ToList();
+    var platformlar = Model.Select(t => t.Platform).Where(p => !string.IsNullOrWhiteSpace(p)).Distinct().OrderBy(p => p, sira).ToList();
+    var kategoriler = Model.Select(t => t.Kategori).Where(k => !string.IsNullOrWhiteSpace(k)).Distinct().OrderBy(k => k, sira).ToList();
+    string Ara(TestViewModel t) => (t.TestName + " " + t.SutCode + " " + t.SgkSutKodu + " " + t.Kategori + " " + t.Platform).ToLower(tr);
 }
 
-<style>
-    .tst-page {
-        padding: 1rem 0;
-    }
-
-    .tst-header {
-        background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-        color: #fff;
-        padding: 1.5rem;
-        border-radius: 16px;
-        margin-bottom: 1.25rem;
-        box-shadow: 0 8px 28px rgba(59,130,246,.25);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: 1rem;
-    }
-
-        .tst-header h1 {
-            margin: 0;
-            font-size: 1.4rem;
-            font-weight: 700;
-            display: flex;
-            align-items: center;
-            gap: .5rem;
+@functions {
+    async Task Islem(TestViewModel t, bool silinebilir)
+    {
+        <a class="ym-ikon-btn" asp-action="Edit" asp-route-id="@t.TestID" title="Düzenle"><i class="fe fe-edit-2"></i></a>
+        @if (silinebilir)
+        {
+            <form method="post" asp-action="Delete" asp-route-id="@t.TestID" class="hb-satir-form"
+                  onsubmit="return confirm('@t.TestName silinsin mi?@(t.IstatistikSatir > 0 ? $"\\n\\nBu teste girilmiş {t.IstatistikSatir} istatistik satırı var." : "")');">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="ym-ikon-btn" title="Sil"><i class="fe fe-trash-2"></i></button>
+            </form>
         }
+    }
 
-        .tst-header p {
-            margin: .3rem 0 0;
-            opacity: .92;
-            font-size: .87rem;
+    async Task UrunSatiri(TestViewModel t, string sinif)
+    {
+        var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+        <tr class="@sinif" data-ara="@((t.TestName + " " + t.SutCode + " " + t.SgkSutKodu + " " + t.Kategori + " " + t.Platform).ToLower(tr))"
+            data-platform="@t.Platform" data-kategori="@t.Kategori">
+            <td class="tl-ad">
+                @if (sinif.Contains("tl-alt"))
+                {
+                    <span class="tl-dal" aria-hidden="true">↳</span>
+                }
+                <span class="tl-ad-yazi">@t.TestName</span>
+            </td>
+            <td>@if (!string.IsNullOrEmpty(t.SutCode)) {
+                <span class="tg-ref">@t.SutCode</span>
+            } else
+            {
+
+                <span class="ym-soluk">—</span>
+            }
+        </td>
+        <td class="tg-kucuk">@(t.Kategori ?? "—")</td>
+        <td class="tg-kucuk">@(t.Platform ?? "—")</td>
+        <td class="tg-kucuk tg-nowrap">
+            @if (t.GirisTipi == TestGirisTipi.Kutu && t.KutuBasinaAdet.HasValue)
+            {
+                <span>kutu · @t.KutuBasinaAdet.Value.ToString("N0", tr) test</span>
+            }
+            else
+            {
+
+                <span class="ym-soluk">adet</span>
+            }
+        </td>
+        <td class="tg-kucuk">@if (!string.IsNullOrEmpty(t.SgkSutKodu)) {
+            <span class="tg-kod">@t.SgkSutKodu</span>
+        } else
+        {
+
+            <span class="ym-soluk">—</span>
         }
-
-    .tst-total-badge {
-        background: rgba(255,255,255,.25);
-        backdrop-filter: blur(8px);
-        border: 1.5px solid rgba(255,255,255,.4);
-        color: #fff;
-        padding: .3rem .75rem;
-        border-radius: 999px;
-        font-size: .85rem;
-        font-weight: 700;
+    </td>
+<td class="ym-sayi-h hl-islem">@{
+            await Islem(t, true);
+}
+</td>
+</tr>
     }
+}
 
-    .tst-btn-new {
-        background: rgba(255,255,255,.2);
-        backdrop-filter: blur(8px);
-        border: 1.5px solid rgba(255,255,255,.4);
-        color: #fff;
-        padding: .55rem 1.2rem;
-        border-radius: 10px;
-        font-weight: 600;
-        font-size: .9rem;
-        display: inline-flex;
-        align-items: center;
-        gap: .4rem;
-        text-decoration: none;
-        transition: all .2s;
-    }
-
-        .tst-btn-new:hover {
-            background: rgba(255,255,255,.3);
-            color: #fff;
-            transform: translateY(-1px);
-            text-decoration: none;
-        }
-
-    .tst-card {
-        background: rgba(255,255,255,.78);
-        backdrop-filter: blur(10px);
-        border: 1px solid rgba(255,255,255,.6);
-        border-radius: 16px;
-        box-shadow: 0 4px 20px rgba(0,0,0,.04);
-        padding: 1.1rem;
-        margin-bottom: 1rem;
-    }
-
-    .tst-filter-label {
-        font-size: .72rem;
-        font-weight: 700;
-        color: #475569;
-        text-transform: uppercase;
-        letter-spacing: .03em;
-        margin-bottom: .25rem;
-        display: block;
-    }
-
-    .tst-btn-apply {
-        background: linear-gradient(135deg, #3b82f6, #2563eb);
-        border: none;
-        color: #fff;
-        padding: .5rem 1rem;
-        border-radius: 8px;
-        font-weight: 600;
-        font-size: .87rem;
-        display: inline-flex;
-        align-items: center;
-        gap: .35rem;
-    }
-
-        .tst-btn-apply:hover {
-            transform: translateY(-1px);
-            color: #fff;
-        }
-
-    .tst-btn-clear {
-        background: #f1f5f9;
-        color: #475569;
-        border: 1px solid #e2e8f0;
-        padding: .5rem 1rem;
-        border-radius: 8px;
-        font-weight: 600;
-        font-size: .87rem;
-        display: inline-flex;
-        align-items: center;
-        gap: .35rem;
-        text-decoration: none;
-    }
-
-        .tst-btn-clear:hover {
-            background: #e2e8f0;
-            color: #334155;
-            text-decoration: none;
-        }
-
-    .tst-table-wrap {
-        background: rgba(255,255,255,.85);
-        backdrop-filter: blur(8px);
-        border: 1px solid rgba(255,255,255,.6);
-        border-radius: 16px;
-        overflow: hidden;
-    }
-
-    .tst-table {
-        width: 100%;
-        margin: 0;
-        font-size: .9rem;
-    }
-
-        .tst-table thead th {
-            position: sticky;
-            top: 0;
-            background: #f8fafc;
-            border-bottom: 2px solid #e2e8f0;
-            font-weight: 700;
-            text-transform: uppercase;
-            font-size: .72rem;
-            letter-spacing: .04em;
-            color: #475569;
-            padding: .8rem 1rem;
-            z-index: 1;
-        }
-
-        .tst-table tbody td {
-            padding: .7rem 1rem;
-            border-bottom: 1px solid #f1f5f9;
-            vertical-align: middle;
-        }
-
-        .tst-table tbody tr:hover {
-            background: rgba(59,130,246,.04);
-        }
-
-    .tst-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: .25rem;
-        padding: .2rem .55rem;
-        font-size: .72rem;
-        border-radius: 999px;
-        font-weight: 600;
-    }
-
-    .tst-badge-sut {
-        background: #eef1f4;
-        color: #475569;
-        font-family: ui-monospace, monospace;
-        letter-spacing: .03em;
-    }
-
-    .tst-badge-kategori {
-        background: #eef2ff;
-        color: #4338ca;
-    }
-
-    .tst-badge-tip-adet {
-        background: linear-gradient(135deg,#6366f1,#4f46e5);
-        color: #fff;
-    }
-
-    .tst-badge-tip-kutu {
-        background: linear-gradient(135deg,#10b981,#059669);
-        color: #fff;
-    }
-
-    .tst-kba-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: .3rem;
-        padding: .25rem .65rem;
-        background: linear-gradient(135deg, rgba(16,185,129,.1), rgba(5,150,105,.1));
-        border: 1px solid rgba(16,185,129,.3);
-        color: #047857;
-        border-radius: 999px;
-        font-weight: 700;
-        font-size: .82rem;
-    }
-
-    .tst-btn-icon {
-        width: 32px;
-        height: 32px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 8px;
-        border: none;
-        transition: transform .15s;
-    }
-
-        .tst-btn-icon:hover {
-            transform: translateY(-1px);
-        }
-
-    .tst-btn-edit {
-        background: linear-gradient(135deg,#f59e0b,#d97706);
-        color: #fff;
-    }
-
-    .tst-btn-delete {
-        background: linear-gradient(135deg,#ef4444,#dc2626);
-        color: #fff;
-    }
-
-    .tst-empty {
-        text-align: center;
-        padding: 3rem 1rem;
-        color: #94a3b8;
-    }
-
-    .tst-empty-icon {
-        font-size: 3rem;
-        margin-bottom: 1rem;
-        opacity: .5;
-    }
-</style>
-
-<div class="tst-page">
-
-    <div class="tst-header">
+<div class="ym ym-genis">
+    <div class="ym-ust">
         <div>
-            <h1>🧪 Test Listesi</h1>
-            <p>Sistem genelinde tanımlı testler — hastane test setlerinde kullanılır.</p>
+            <h1>Test Listesi</h1>
+            <p>Ürünler test gruplarının altında listelenir; istatistik grup adına girilir, sayım ve sipariş ürünle gelir.</p>
         </div>
-        <div class="d-flex gap-2 align-items-center flex-wrap">
-            <span class="tst-total-badge"><i class="fa fa-list me-1"></i> Toplam: @toplamKayit</span>
-            <a asp-action="Create" class="tst-btn-new">
-                <i class="fa fa-plus"></i> Yeni Test
-            </a>
+        <div class="ym-ust-sag">
+            <a class="ym-btn" asp-controller="TestGrup" asp-action="Index"><i class="fe fe-layers"></i> Test Grupları</a>
+            <a class="ym-btn ym-btn-ana" asp-action="Create"><i class="fe fe-plus"></i> Yeni test / ürün</a>
         </div>
     </div>
 
-    @if (TempData["SuccessMessage"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            <i class="fa fa-check-circle me-1"></i> @TempData["SuccessMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    }
-    @if (TempData["Error"] != null)
-    {
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            <i class="fa fa-exclamation-circle me-1"></i> @TempData["Error"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    }
-
-    <!-- Filtreler -->
-    <div class="tst-card">
-        <form method="get" class="row g-2 align-items-end">
-            <div class="col-12 col-md-4">
-                <label class="tst-filter-label">Ara</label>
-                <input type="text" name="search" class="form-control" value="@selectedSearch" placeholder="Test adı veya Stok Kodu ile ara..." />
-            </div>
-
-            <div class="col-6 col-md-2">
-                <label class="tst-filter-label">Kategori</label>
-                <select name="kategori" class="form-select">
-                    <option value="">Tüm Kategoriler</option>
-                    @foreach (var k in kategoriler)
-                    {
-                        <option value="@k" selected="@(selectedKategori == k)">@k</option>
-                    }
-                </select>
-            </div>
-
-            <div class="col-6 col-md-2">
-                <label class="tst-filter-label">Platform</label>
-                <select name="platform" class="form-select">
-                    <option value="">Tüm Platformlar</option>
-                    @foreach (var p in platformlar)
-                    {
-                        <option value="@p" selected="@(selectedPlatform == p)">@p</option>
-                    }
-                </select>
-            </div>
-
-            <div class="col-6 col-md-2">
-                <label class="tst-filter-label">Giriş Tipi</label>
-                <select name="girisTipi" class="form-select">
-                    <option value="">Tümü</option>
-                    <option value="Adet" selected="@(selectedGirisTipi == "Adet")">Adet</option>
-                    <option value="Kutu" selected="@(selectedGirisTipi == "Kutu")">Kutu</option>
-                </select>
-            </div>
-
-            <div class="col-6 col-md-2 d-flex gap-2">
-                <button type="submit" class="tst-btn-apply flex-fill">
-                    <i class="fa fa-filter"></i> Uygula
-                </button>
-                <a asp-action="Index" class="tst-btn-clear">
-                    <i class="fa fa-broom"></i>
-                </a>
-            </div>
-        </form>
+    <div class="ym-izgara ym-izgara-4" style="margin-bottom:1rem">
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Test grubu</div><div class="ym-kpi-deger">@gruplar.Count</div><div class="ym-kpi-alt">@Model.Count(t => t.Tur == "urun") ürün bağlı</div></div>
+        <div class="ym-kart ym-kpi @(grupsuz.Count > 0 ? "ym-uyari-kart" : "")"><div class="ym-kpi-ad">Grupsuz reaktif</div><div class="ym-kpi-deger">@grupsuz.Count</div><div class="ym-kpi-alt"><a asp-controller="TestGrup" asp-action="Index">gruba al →</a></div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Sarf / kalibratör</div><div class="ym-kpi-deger">@diger.Count</div><div class="ym-kpi-alt">istatistik girilmez</div></div>
+        <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Toplam kayıt</div><div class="ym-kpi-deger">@Model.Count</div><div class="ym-kpi-alt">@platformlar.Count platform</div></div>
     </div>
 
-    <!-- Tablo -->
-    <div class="tst-table-wrap">
-        <div class="table-responsive">
-            <table class="tst-table">
+    <div class="ym-kart">
+        <div class="ym-arac">
+            <div class="ym-ara">
+                <i class="fe fe-search"></i>
+                <input type="search" id="tl-ara" class="ym-girdi" placeholder="Ad, referans ya da SUT kodu…" aria-label="Ara" value="@ViewBag.SelectedSearch" />
+            </div>
+            <div class="ym-segment" role="radiogroup" aria-label="Tür">
+                <label><input type="radio" name="tl-tur" value="" checked /><span>Tümü</span></label>
+                <label><input type="radio" name="tl-tur" value="grup" /><span>Gruplar <small>@gruplar.Count</small></span></label>
+                <label><input type="radio" name="tl-tur" value="grupsuz" /><span>Grupsuz <small>@grupsuz.Count</small></span></label>
+                <label><input type="radio" name="tl-tur" value="diger" /><span>Sarf <small>@diger.Count</small></span></label>
+            </div>
+            <select id="tl-platform" class="ym-girdi" aria-label="Platform">
+                <option value="">Tüm platformlar</option>
+                @foreach (var p in platformlar)
+                {
+                    <option value="@p">@p</option>
+                }
+            </select>
+            <select id="tl-kategori" class="ym-girdi" aria-label="Kategori">
+                <option value="">Tüm kategoriler</option>
+                @foreach (var k in kategoriler)
+                {
+                    <option value="@k">@k</option>
+                }
+            </select>
+            <button type="button" class="ym-btn ym-btn-sade ym-btn-kucuk" id="tl-hepsi">Grupları aç</button>
+        </div>
+
+        <div class="ym-tablo-kap">
+            <table class="ym-tablo tl-tablo">
                 <thead>
                     <tr>
-                        <th>Test Adı</th>
-                        <th style="width:130px;">Stok Kodu</th>
-                        <th style="width:140px;">Kategori</th>
-                        <th style="width:120px;">Platform</th>
-                        <th style="width:90px;">Tip</th>
-                        <th style="width:110px;">Kutu Adet</th>
-                        <th style="width:110px;" class="text-end">İşlemler</th>
+                        <th>Test / ürün</th>
+                        <th>Referans</th>
+                        <th>Kategori</th>
+                        <th>Platform</th>
+                        <th>Giriş</th>
+                        <th>SGK SUT</th>
+                        <th></th>
                     </tr>
                 </thead>
-                <tbody>
-                    @if (!Model.Any())
-                    {
-                        <tr>
-                            <td colspan="7" class="tst-empty">
-                                <div class="tst-empty-icon">🧪</div>
-                                <h5 class="text-muted">Kayıt bulunamadı</h5>
-                                <small>Filtreleri temizleyip tekrar deneyin veya yeni test ekleyin.</small>
+
+                @foreach (var g in gruplar)
+                {
+                    var urunler = altlar[g.TestID].OrderBy(u => u.Platform ?? "", sira).ThenByDescending(u => u.KutuBasinaAdet ?? 0).ToList();
+                    var grupPlatform = string.Join(", ", urunler.Select(u => u.Platform).Where(p => !string.IsNullOrWhiteSpace(p)).Distinct());
+                    <tbody class="tl-grup" data-tur="grup">
+                        <tr class="tl-grup-satir" data-ara="@Ara(g)" data-platform="@grupPlatform" data-kategori="@g.Kategori">
+                            <td class="tl-ad">
+                                <button type="button" class="tl-ac" aria-expanded="false" aria-label="@g.TestName ürünlerini göster"><i class="fe fe-chevron-right"></i></button>
+                                <span class="tl-ad-yazi">@g.TestName</span>
+                                <span class="ym-cip">@urunler.Count ürün</span>
                             </td>
-                        </tr>
-                    }
-                    else
-                    {
-                        foreach (var t in Model)
+                            <td><div class="tg-refler">@foreach (var u in urunler.Take(3)) {
+                                <span class="tg-ref">@u.SutCode</span>
+                            }
+                            @if (urunler.Count > 3)
+                            {
+                                <span class="ym-soluk tg-kucuk">+@(urunler.Count - 3)</span>
+                            }
+                        </div></td>
+                        <td class="tg-kucuk">test grubu</td>
+                        <td class="tg-kucuk">@(grupPlatform.Length == 0 ? "—" : grupPlatform)</td>
+                        <td class="tg-kucuk ym-soluk">adet</td>
+                        <td class="tg-kucuk">@if (!string.IsNullOrEmpty(g.SgkSutKodu)) {
+                            <span class="tg-kod">@g.SgkSutKodu</span>
+                        } else
                         {
-                            var tipClass = t.GirisTipi == TestGirisTipi.Kutu ? "tst-badge-tip-kutu" : "tst-badge-tip-adet";
 
-                            <tr>
-                                <td class="fw-semibold">@t.TestName</td>
-
-                                <td>
-                                    @if (!string.IsNullOrWhiteSpace(t.SutCode))
-                                    {
-                                        <span class="tst-badge tst-badge-sut">@t.SutCode</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">—</span>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(t.SgkSutKodu)) { <div class="small text-muted mt-1" title="SGK SUT kodu (ihale takibi)">SUT @t.SgkSutKodu</div> }
-                                </td>
-
-                                <td>
-                                    @if (!string.IsNullOrWhiteSpace(t.Kategori))
-                                    {
-                                        <span class="tst-badge tst-badge-kategori">@t.Kategori</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">—</span>
-                                    }
-                                </td>
-
-                                <td>
-                                    @if (!string.IsNullOrWhiteSpace(t.Platform))
-                                    {
-                                        <small class="text-muted fw-semibold">@t.Platform</small>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">—</span>
-                                    }
-                                </td>
-
-                                <td>
-                                    <span class="tst-badge @tipClass">@t.GirisTipi</span>
-                                </td>
-
-                                <td>
-                                    @if (t.GirisTipi == TestGirisTipi.Kutu && t.KutuBasinaAdet.HasValue)
-                                    {
-                                        <span class="tst-kba-pill">
-                                            <i class="fa fa-box"></i> @t.KutuBasinaAdet
-                                        </span>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">—</span>
-                                    }
-                                </td>
-
-                                <td class="text-end">
-                                    <a asp-action="Edit" asp-route-id="@t.TestID" class="tst-btn-icon tst-btn-edit me-1" title="Düzenle">
-                                        <i class="fa fa-edit"></i>
-                                    </a>
-                                    <form method="post" asp-action="Delete" asp-route-id="@t.TestID" class="d-inline">
-                                        @Html.AntiForgeryToken()
-                                        <button type="submit" class="tst-btn-icon tst-btn-delete" title="Sil"
-                                                onclick="return confirm('Bu testi silmek istediğinize emin misiniz?')">
-                                            <i class="fa fa-trash"></i>
-                                        </button>
-                                    </form>
-                                </td>
-                            </tr>
+                            <span class="ym-soluk">—</span>
                         }
-                    }
-                </tbody>
-            </table>
-        </div>
-    </div>
+                    </td>
+                    <td class="ym-sayi-h hl-islem">
+                        <a class="ym-ikon-btn" asp-controller="TestGrup" asp-action="Index" asp-fragment="grup-@g.TestID" title="Grubu düzenle"><i class="fe fe-layers"></i></a>
+                        @{
+                            await Islem(g, urunler.Count == 0);
+                        }
+                    </td>
+                </tr>
+                @foreach (var u in urunler) { await UrunSatiri(u, "tl-alt"); }
+            </tbody>
+        }
+
+        @if (grupsuz.Count > 0)
+        {
+            <tbody class="tl-bolum" data-tur="grupsuz">
+                <tr class="tl-ara-baslik"><td colspan="7">Gruba alınmamış reaktifler <span class="ym-cip">@grupsuz.Count</span> <span class="ym-soluk tg-kucuk">— istatistik kendi adıyla girilir</span></td></tr>
+                @foreach (var t in grupsuz) { await UrunSatiri(t, "tl-tek"); }
+            </tbody>
+        }
+        @if (diger.Count > 0)
+        {
+            <tbody class="tl-bolum" data-tur="diger">
+                <tr class="tl-ara-baslik"><td colspan="7">Sarf, kalibratör ve kontrol <span class="ym-cip">@diger.Count</span></td></tr>
+                @foreach (var t in diger) { await UrunSatiri(t, "tl-tek"); }
+            </tbody>
+        }
+    </table>
+    <div class="ym-bos tl-bos" hidden>Eşleşen test yok.</div>
 </div>
+</div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var ara = document.getElementById('tl-ara'), plat = document.getElementById('tl-platform'),
+                kat = document.getElementById('tl-kategori'), hepsi = document.getElementById('tl-hepsi'),
+                bos = document.querySelector('.tl-bos');
+            var gruplar = Array.prototype.slice.call(document.querySelectorAll('tbody.tl-grup'));
+            var bolumler = Array.prototype.slice.call(document.querySelectorAll('tbody.tl-bolum'));
+            function kucuk(s) { return (s || '').toLocaleLowerCase('tr-TR'); }
+            function tur() { return document.querySelector('input[name=tl-tur]:checked').value; }
+            function uyar(tr, q, p, k) {
+                return (!q || tr.dataset.ara.indexOf(q) >= 0)
+                    && (!p || (tr.dataset.platform || '').split(', ').indexOf(p) >= 0)
+                    && (!k || tr.dataset.kategori === k);
+            }
+            function ac(tb, acik) {
+                tb.classList.toggle('acik', acik);
+                tb.querySelector('.tl-ac').setAttribute('aria-expanded', acik ? 'true' : 'false');
+            }
+            function suz() {
+                var q = kucuk(ara.value.trim()), p = plat.value, k = kat.value, t = tur(), n = 0, suzuluyor = !!(q || p || k);
+                gruplar.forEach(function (tb) {
+                    var bas = tb.querySelector('.tl-grup-satir'), alt = tb.querySelectorAll('.tl-alt');
+                    var basUyar = uyar(bas, q, p, k), altUyan = 0;
+                    alt.forEach(function (r) { var g = uyar(r, q, p, k); r.classList.toggle('tl-eslesti', suzuluyor && g); if (g) altUyan++; });
+                    var gorun = (!t || t === 'grup') && (basUyar || altUyan > 0);
+                    tb.hidden = !gorun;
+                    if (gorun) n++;
+                    if (suzuluyor) ac(tb, altUyan > 0 && !basUyar);
+                });
+                bolumler.forEach(function (tb) {
+                    var m = 0;
+                    tb.querySelectorAll('tr[data-ara]').forEach(function (r) { var g = uyar(r, q, p, k); r.hidden = !g; if (g) m++; });
+                    tb.hidden = (t && t !== tb.dataset.tur) || m === 0;
+                    if (!tb.hidden) n += m;
+                });
+                bos.hidden = n > 0;
+            }
+            gruplar.forEach(function (tb) {
+                tb.querySelector('.tl-grup-satir').addEventListener('click', function (e) {
+                    if (e.target.closest('a, form, .hl-islem')) return;
+                    ac(tb, !tb.classList.contains('acik'));
+                });
+            });
+            hepsi.addEventListener('click', function () {
+                var acik = gruplar.some(function (tb) { return !tb.classList.contains('acik'); });
+                gruplar.forEach(function (tb) { ac(tb, acik); });
+                hepsi.textContent = acik ? 'Grupları kapat' : 'Grupları aç';
+            });
+            ara.addEventListener('input', suz);
+            ara.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+            [plat, kat].forEach(function (s) { s.addEventListener('change', suz); });
+            document.querySelectorAll('input[name=tl-tur]').forEach(function (r) { r.addEventListener('change', suz); });
+            suz();
+        })();
+    </script>
+}
