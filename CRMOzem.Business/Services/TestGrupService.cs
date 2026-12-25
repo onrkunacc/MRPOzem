@@ -153,7 +153,8 @@ namespace CRMOzem.Business.Services
                     SgkSutKodu = a.SgkSutKodu,
                     Urunler = altlar.TryGetValue(id, out var l) ? Sirala(l).Select(t => Urun(t, istatistik)).ToList() : new(),
                     HastaneSayisi = ist?.H ?? 0,
-                    SonIstatistikAyi = ist?.Son
+                    SonIstatistikAyi = ist?.Son,
+                    IstatistikSatir = istatistik.TryGetValue(id, out var n) ? n : 0
                 });
             }
 
@@ -469,6 +470,162 @@ namespace CRMOzem.Business.Services
             u.AnaTestID = null;
             await _db.SaveChangesAsync(ct);
             s.Mesaj = $"{u.TestName} gruptan çıkarıldı. Daha önce taşınan istatistik grupta kalır; bu ürünün sayım ve siparişi artık kendi başına hesaplanır.";
+            return s;
+        }
+
+        // ═════════════════════════════════════════════════════════════
+        //  Sürükle-bırak: ürünü başka gruba taşı (veri değişmez)
+        // ═════════════════════════════════════════════════════════════
+
+        public async Task<TgSonucVm> TasiAsync(int urunId, int? hedefAnaTestId, CancellationToken ct = default)
+        {
+            var s = new TgSonucVm();
+            if (hedefAnaTestId is <= 0) hedefAnaTestId = null;
+
+            var u = await _db.Tests.FirstOrDefaultAsync(t => t.TestID == urunId, ct);
+            if (u == null) { s.Hatalar.Add("Ürün bulunamadı."); return s; }
+            if (u.Kategori == AnaKategori || await _db.Tests.AnyAsync(t => t.AnaTestID == urunId, ct))
+            {
+                s.Hatalar.Add($"{u.TestName} bir grup; grup başka bir gruba taşınamaz.");
+                return s;
+            }
+
+            var eskiId = u.AnaTestID;
+            s.AnaTestID = hedefAnaTestId ?? eskiId;
+            if (eskiId == hedefAnaTestId) { s.Mesaj = $"{u.TestName} zaten bu grupta."; return s; }
+
+            Test? hedef = null;
+            if (hedefAnaTestId.HasValue)
+            {
+                hedef = await _db.Tests.FirstOrDefaultAsync(t => t.TestID == hedefAnaTestId.Value, ct);
+                if (hedef == null || hedef.AnaTestID.HasValue || hedef.TestID == urunId)
+                {
+                    s.Hatalar.Add("Hedef grup bulunamadı.");
+                    return s;
+                }
+                if (hedef.Kategori != AnaKategori && !await _db.Tests.AnyAsync(t => t.AnaTestID == hedef.TestID, ct))
+                {
+                    s.Hatalar.Add($"{hedef.TestName} bir test grubu değil.");
+                    return s;
+                }
+            }
+            var eskiAd = eskiId.HasValue
+                ? await _db.Tests.Where(t => t.TestID == eskiId.Value).Select(t => t.TestName).FirstOrDefaultAsync(ct)
+                : null;
+
+            u.AnaTestID = hedefAnaTestId;
+            await _db.SaveChangesAsync(ct);
+
+            s.UrunSayisi = 1;
+            s.Mesaj = hedef == null
+                ? $"{u.TestName}, \"{eskiAd}\" grubundan çıkarıldı; artık kendi başına hesaplanır."
+                : eskiAd != null
+                    ? $"{u.TestName}, \"{eskiAd}\" grubundan \"{hedef.TestName}\" grubuna taşındı. Kayıtlar değişmedi."
+                    : $"{u.TestName}, \"{hedef.TestName}\" grubuna eklendi. Kayıtlar değişmedi.";
+            return s;
+        }
+
+        // ═════════════════════════════════════════════════════════════
+        //  Grubu sil
+        // ═════════════════════════════════════════════════════════════
+
+        public async Task<TgSonucVm> GrupSilAsync(int anaTestId, int? hedefUrunId, CancellationToken ct = default)
+        {
+            var s = new TgSonucVm();
+            var ana = await _db.Tests.FirstOrDefaultAsync(t => t.TestID == anaTestId, ct);
+            if (ana == null) { s.Hatalar.Add("Grup bulunamadı."); return s; }
+            if (ana.AnaTestID.HasValue) { s.Hatalar.Add($"{ana.TestName} bir grubun ürünü; grup değil."); return s; }
+
+            var urunler = await _db.Tests.Where(t => t.AnaTestID == anaTestId).ToListAsync(ct);
+            if (urunler.Count == 0 && ana.Kategori != AnaKategori)
+            {
+                s.Hatalar.Add($"{ana.TestName} bir test grubu değil; normal testler Test Listesi'nden yönetilir.");
+                return s;
+            }
+            if (hedefUrunId is <= 0) hedefUrunId = null;
+            var hedef = hedefUrunId.HasValue ? urunler.FirstOrDefault(u => u.TestID == hedefUrunId.Value) : null;
+            if (hedefUrunId.HasValue && hedef == null) { s.Hatalar.Add("Verilerin taşınacağı ürün bu grupta değil."); return s; }
+
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+
+            foreach (var u in urunler) u.AnaTestID = null;
+            var hId = hedef?.TestID ?? -1;   // hedef yoksa hiçbir satırla eşleşmez
+
+            var ist = await _db.MonthlyStatistics.Where(m => m.TestID == anaTestId || m.TestID == hId).ToListAsync(ct);
+            var gon = await _db.MonthlyShipments.Where(m => m.TestID == anaTestId || m.TestID == hId).ToListAsync(ct);
+            var sablon = await _db.TestTemplates.Where(t => t.TestID == anaTestId || t.TestID == hId).ToListAsync(ct);
+            var hacim = await _db.HospitalTestMonthlyVolumes.Where(v => v.TestID == anaTestId || v.TestID == hId).ToListAsync(ct);
+            var puan = await _db.TestSutPoints.Where(p => p.TestID == anaTestId || p.TestID == hId).ToListAsync(ct);
+            var sayim = await _db.FizikiSayimSnapshotlari.Where(x => x.MappedTestID == anaTestId).ToListAsync(ct);
+            var siparis = await _db.SiparisTalepKalemleri.Where(x => x.TestID == anaTestId).ToListAsync(ct);
+            var istSatir = ist.Count(m => m.TestID == anaTestId);
+
+            if (hedef != null)
+            {
+                var h = hedef.TestID;
+                // İstatistik ve gönderim: hastane-ay başına tek satır, sayılar toplanır
+                foreach (var g in ist.GroupBy(m => new { m.HospitalID, Y = m.Month.Year, A = m.Month.Month }))
+                {
+                    var tut = g.FirstOrDefault(m => m.TestID == h) ?? g.First();
+                    tut.TestCount = g.Sum(m => m.TestCount);
+                    tut.TestID = h;
+                    foreach (var fazla in g.Where(m => m != tut)) _db.MonthlyStatistics.Remove(fazla);
+                }
+                foreach (var g in gon.GroupBy(m => new { m.HospitalID, Y = m.Month.Year, A = m.Month.Month }))
+                {
+                    var tut = g.FirstOrDefault(m => m.TestID == h) ?? g.First();
+                    tut.SentCount = g.Sum(m => m.SentCount);
+                    tut.TestID = h;
+                    foreach (var fazla in g.Where(m => m != tut)) _db.MonthlyShipments.Remove(fazla);
+                }
+                foreach (var g in sablon.GroupBy(t => t.HospitalID))
+                {
+                    var tut = g.FirstOrDefault(t => t.TestID == h) ?? g.First();
+                    tut.IsActive = g.Any(t => t.IsActive);
+                    tut.TestID = h;
+                    foreach (var fazla in g.Where(t => t != tut)) _db.TestTemplates.Remove(fazla);
+                }
+                foreach (var g in hacim.GroupBy(v => new { v.HospitalID, v.Year, v.Month }))
+                {
+                    var tut = g.FirstOrDefault(v => v.TestID == h) ?? g.First();
+                    tut.Count = g.Sum(v => v.Count);
+                    tut.TestID = h;
+                    foreach (var fazla in g.Where(v => v != tut)) _db.HospitalTestMonthlyVolumes.Remove(fazla);
+                }
+                // SUT puanı: ürünün kendi puanı varsa o yıl korunur
+                var urunYillar = puan.Where(p => p.TestID == h).Select(p => p.Year).ToHashSet();
+                foreach (var p in puan.Where(p => p.TestID == anaTestId))
+                {
+                    if (urunYillar.Contains(p.Year)) _db.TestSutPoints.Remove(p);
+                    else p.TestID = h;
+                }
+                if (string.IsNullOrWhiteSpace(hedef.SgkSutKodu)) hedef.SgkSutKodu = ana.SgkSutKodu;
+                foreach (var x in sayim) x.MappedTestID = h;
+                foreach (var x in siparis) x.TestID = h;
+            }
+            else
+            {
+                _db.MonthlyStatistics.RemoveRange(ist);
+                _db.MonthlyShipments.RemoveRange(gon);
+                _db.TestTemplates.RemoveRange(sablon);
+                _db.HospitalTestMonthlyVolumes.RemoveRange(hacim);
+                _db.TestSutPoints.RemoveRange(puan);
+                foreach (var x in sayim) x.MappedTestID = null;
+                foreach (var x in siparis) x.TestID = null;
+            }
+
+            await _db.SaveChangesAsync(ct);
+            _db.Tests.Remove(ana);
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            s.UrunSayisi = urunler.Count;
+            s.TasinanIstatistik = hedef != null ? istSatir : 0;
+            s.Mesaj = $"\"{ana.TestName}\" grubu silindi"
+                    + (urunler.Count > 0 ? $"; {urunler.Count} ürün serbest kaldı" : "")
+                    + (istSatir == 0 ? "." : hedef != null
+                        ? $"; {istSatir} istatistik satırı {hedef.TestName} ürününe taşındı."
+                        : $"; {istSatir} istatistik satırı silindi.");
             return s;
         }
 

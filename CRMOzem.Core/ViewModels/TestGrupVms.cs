@@ -30,6 +30,8 @@ namespace CRMOzem.Core.ViewModels
         public List<TgUrunVm> Urunler { get; set; } = new();
         public int HastaneSayisi { get; set; }
         public DateTime? SonIstatistikAyi { get; set; }
+        /// <summary>Grubun (ana testin) kendi istatistik satırı; grup silinirken taşınır ya da silinir.</summary>
+        public int IstatistikSatir { get; set; }
     }
 
     public class TgOneriVm

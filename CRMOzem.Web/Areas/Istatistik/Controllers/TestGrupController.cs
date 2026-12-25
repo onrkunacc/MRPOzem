@@ -84,6 +84,28 @@ namespace CRMOzem.Web.Areas.Istatistik.Controllers
             return RedirectToAction(nameof(Index), null, s.AnaTestID.HasValue ? $"grup-{s.AnaTestID}" : null);
         }
 
+        /// <summary>Sürükle-bırak taşıma. Sonuç mesajı TempData'ya da yazılır; sayfa yenilenince görünür.</summary>
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> Tasi(int urunId, int? hedefId, CancellationToken ct)
+        {
+            var s = await _svc.TasiAsync(urunId, hedefId, ct);
+            if (s.Basarili) TempData["SuccessMessage"] = s.Mesaj; else TempData["Error"] = string.Join(" ", s.Hatalar);
+            return Json(new { basarili = s.Basarili, mesaj = s.Basarili ? s.Mesaj : string.Join(" ", s.Hatalar), grupId = s.AnaTestID });
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> GrupSil(int id, int? hedefUrunId, CancellationToken ct)
+        {
+            var s = await _svc.GrupSilAsync(id, hedefUrunId, ct);
+            if (s.Basarili)
+            {
+                TempData["SuccessMessage"] = s.Mesaj;
+                return RedirectToAction(nameof(Index));
+            }
+            TempData["Error"] = string.Join(" ", s.Hatalar);
+            return RedirectToAction(nameof(Index), null, $"grup-{id}");
+        }
+
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> AdDegistir(int id, string? ad, CancellationToken ct)
         {
