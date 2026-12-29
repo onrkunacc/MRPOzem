@@ -1,0 +1,240 @@
+@model AyKontrolVm
+@{
+    ViewData["Title"] = "Fatura Kontrol";
+    var ayA = CtBicim.AyAnahtar(Model.Ay);
+    ViewData["Kapali"] = Model.Kapali; ViewData["Ted"] = Model.TedarikciID; ViewData["AyA"] = ayA;
+    var uyan = Model.Uyanlar.ToList(); var farkli = Model.Farklilar.ToList(); var tanimsiz = Model.Tanimsizlar.ToList(); var biten = Model.Bitenler.ToList();
+    var hicYok = Model.Faturalar.Count == 0 && Model.KapsamDisi.Count == 0;
+    CtTutarlar Topla(IEnumerable<FkFaturaVm> l) { var t = new CtTutarlar(); foreach (var f in l) if (f.Doviz.HasValue) t.Ekle(f.DovizPb, f.Doviz.Value); return t; }
+    var sekmeler = new (string Id, string Ad, int N, string Sinif)[]
+    {
+        ("uyuyor", "Uyuyor", uyan.Count, "fk-s-ok"), ("farkli", "Farklı", farkli.Count, "fk-s-fark"), ("gelmedi", "Gelmedi", Model.GelmeyenAcik, "fk-s-gelmedi"),
+        ("tanimsiz", "Tanımsız", tanimsiz.Count, "fk-s-tanimsiz"), ("biten", "Karar verildi", biten.Count, ""), ("kapsam", "Kapsam dışı", Model.KapsamDisi.Count, "")
+    };
+    var ilkSekme = Model.Kapali ? "biten" : farkli.Count > 0 ? "farkli" : tanimsiz.Count > 0 ? "tanimsiz" : uyan.Count > 0 ? "uyuyor" : Model.GelmeyenAcik > 0 ? "gelmedi" : "biten";
+}
+
+@section Scripts {
+    <script src="~/js/cihaz-takip.js" asp-append-version="true"></script>
+    <script src="~/js/fatura-kontrol.js" asp-append-version="true"></script>
+}
+
+<div class="ym ym-genis" data-fk-kontrol data-ilk="@ilkSekme">
+    <div class="ym-ust">
+        <div>
+            <h1>Fatura Kontrol</h1>
+            <p>@Model.TedarikciAdi faturaları, tanımlı cihaz ve sözleşmelerle satır satır karşılaştırılır.</p>
+        </div>
+        <div class="ym-ust-sag">
+            @if (Model.Tedarikciler.Count > 1)
+            {
+                <form method="get" asp-action="Index">
+                    <input type="hidden" name="ay" value="@ayA" />
+                    <select name="tedarikciId" class="ym-girdi" data-ct-oto aria-label="Tedarikçi">
+                        @foreach (var t in Model.Tedarikciler) { <option value="@t.Id" selected="@(t.Id == Model.TedarikciID)">@t.Ad</option> }
+                    </select>
+                </form>
+            }
+            <a class="ym-btn" asp-action="Malzemeler" asp-route-tedarikciId="@Model.TedarikciID"><i class="fe fe-tag"></i> Malzeme kodları</a>
+            <a class="ym-btn ym-btn-ana" asp-action="Yukle" asp-route-tedarikciId="@Model.TedarikciID"><i class="fe fe-upload"></i> Fatura yükle</a>
+        </div>
+    </div>
+
+    <div class="fk-ay-cubuk">
+        <a class="ym-btn ym-btn-kucuk" asp-action="Index" asp-route-tedarikciId="@Model.TedarikciID" asp-route-ay="@CtBicim.AyAnahtar(Model.Ay.AddMonths(-1))" aria-label="Önceki ay"><i class="fe fe-chevron-left"></i></a>
+        <h2>@Model.Ay.ToString("MMMM yyyy", CtBicim.TR)</h2>
+        <a class="ym-btn ym-btn-kucuk" asp-action="Index" asp-route-tedarikciId="@Model.TedarikciID" asp-route-ay="@CtBicim.AyAnahtar(Model.Ay.AddMonths(1))" aria-label="Sonraki ay"><i class="fe fe-chevron-right"></i></a>
+        @if (Model.Kapali)
+        {
+            <span class="ct-cip ct-cip-ok"><i class="fe fe-lock"></i> kapatıldı</span><span class="ct-alt">@Model.KapanisBilgi</span>
+            <form method="post" asp-action="AyAc" class="fk-sag" onsubmit="return confirm('Ay yeniden açılsın mı? Sonuçlar bugünkü tanımlarla yeniden hesaplanır.');">
+                <input type="hidden" name="tedarikciId" value="@Model.TedarikciID" /><input type="hidden" name="ay" value="@ayA" />
+                <button type="submit" class="ym-btn ym-btn-kucuk ym-btn-sade"><i class="fe fe-unlock"></i> Ayı yeniden aç</button>
+            </form>
+        }
+        else if (!hicYok)
+        {
+            <form method="post" asp-action="AyKapat" class="fk-sag" onsubmit="return confirm('Ay kapatılsın mı? Kapanan ayın faturaları ve kararları değiştirilemez.');">
+                <input type="hidden" name="tedarikciId" value="@Model.TedarikciID" /><input type="hidden" name="ay" value="@ayA" />
+                <button type="submit" class="ym-btn ym-btn-kucuk" disabled="@(!Model.Kapatilabilir)" title="@(Model.Kapatilabilir ? "" : Model.AySuruyor ? "Ay bitmeden kapatılamaz" : Model.AcikIs + " iş açık")"><i class="fe fe-lock"></i> Ayı kapat</button>
+            </form>
+        }
+    </div>
+
+    @if (hicYok)
+    {
+        <div class="ym-kart">
+            <div class="ym-bos">
+                <i class="fe fe-inbox"></i>
+                <div><b>Bu ay için fatura yüklenmemiş</b></div>
+                <div>Ayın e-fatura XML'lerini tek tek ya da zip olarak yükleyin.</div>
+                <a class="ym-btn ym-btn-ana" asp-action="Yukle" asp-route-tedarikciId="@Model.TedarikciID"><i class="fe fe-upload"></i> Fatura yükle</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="fk-ozet" role="tablist">
+            @foreach (var s in sekmeler)
+            {
+                if (s.Id == "kapsam" && s.N == 0) { continue; }
+                <button type="button" role="tab" class="fk-sekme @s.Sinif @(s.N == 0 ? "fk-sifir" : "")" data-fk-sekme="@s.Id"><span>@s.N</span>@s.Ad</button>
+            }
+        </div>
+
+        @if (Model.Dogrulanmamis.Count > 0 && !Model.Kapali)
+        {
+            <div class="ym-bildirim ym-bildirim-uyari">
+                <i class="fe fe-alert-triangle"></i>
+                <div>
+                    <b>@Model.Dogrulanmamis.Count sözleşmenin fiyatları faturadan alındı.</b> Proformayla karşılaştırılana kadar bu faturaların "uyuyor" çıkması fiyatın doğru olduğunu göstermez; toplu onayda seçili gelmezler.
+                    <div class="ct-cipler fk-dogrula">
+                        @foreach (var z in Model.Dogrulanmamis.Take(12)) { <a class="ct-cip" asp-controller="Dosya" asp-action="Detay" asp-route-id="@z.TakipDosyasiID" asp-fragment="soz-@z.SozlesmeID">@z.SapSozlesmeNo · @z.DosyaAdi</a> }
+                        @if (Model.Dogrulanmamis.Count > 12) { <span class="ct-cip">+@(Model.Dogrulanmamis.Count - 12)</span> }
+                    </div>
+                </div>
+            </div>
+        }
+
+        <div class="ym-kart">
+            <div class="ym-kart-baslik fk-ara-satir">
+                <input type="search" class="ym-girdi" placeholder="Hastane, fatura no, SAP no, seri no…" data-fk-ara aria-label="Faturalarda ara" />
+            </div>
+
+            <section data-fk-panel="uyuyor" hidden>
+                @if (uyan.Count == 0) { <div class="ym-bos">Onay bekleyen uyuşan fatura yok.</div> }
+                else
+                {
+                    <div class="fk-panel-bas">
+                        @if (!Model.Kapali)
+                        {
+                            <label class="fk-hepsi"><input type="checkbox" data-fk-hepsi /> Tümünü seç</label>
+                        }
+                        <span class="ym-soluk ct-kucuk">Bütün satırları tanımla uyuşuyor · @CtBicim.Tutarlar(Topla(uyan))</span>
+                        @if (!Model.Kapali)
+                        {
+                            <form method="post" asp-action="TopluOnay" id="topluOnay" class="fk-sag">
+                                <input type="hidden" name="tedarikciId" value="@Model.TedarikciID" /><input type="hidden" name="ay" value="@ayA" />
+                                <button type="submit" class="ym-btn ym-btn-ana ym-btn-kucuk" data-fk-onay><i class="fe fe-check"></i> <span>Seçilenleri onayla</span></button>
+                            </form>
+                        }
+                    </div>
+                    @foreach (var f in uyan) { <article class="fk-kart fk-k-ok"><partial name="_FaturaKart" model="f" /></article> }
+                }
+            </section>
+
+            <section data-fk-panel="farkli" hidden>
+                @if (farkli.Count == 0) { <div class="ym-bos">Farklı fatura yok.</div> }
+                @foreach (var f in farkli) { <article class="fk-kart fk-k-fark"><partial name="_FaturaKart" model="f" /></article> }
+            </section>
+
+            <section data-fk-panel="gelmedi" hidden>
+                @if (Model.AySuruyor) { <div class="fk-panel-bas ym-soluk ct-kucuk"><i class="fe fe-clock"></i> Ay henüz bitmedi; bu faturalar gelebilir.</div> }
+                @if (Model.Gelmeyenler.Count == 0) { <div class="ym-bos">Beklenen bütün faturalar gelmiş.</div> }
+                @foreach (var g in Model.Gelmeyenler)
+                {
+                    <article class="fk-kart @(g.Karar.HasValue ? "" : "fk-k-gelmedi")" data-ara="@g.HastaneAdi @g.SapSozlesmeNo @g.DosyaAdi @string.Join(" ", g.Kalemler.Select(k => k.SeriNo + " " + k.MalzemeKodu))">
+                        <details class="fk-fatura">
+                            <summary>
+                                <i class="fe fe-chevron-right fk-ok"></i>
+                                <span class="fk-ana"><b>@(g.HastaneAdi ?? g.DosyaAdi)</b><span class="ct-alt">SAP <span class="ct-mono">@g.SapSozlesmeNo</span> · @g.DosyaAdi</span></span>
+                                <span class="fk-cipler">
+                                    @if (g.Karar == GelmeyenKarar.Soruldu) { <span class="ct-cip ct-cip-vurgu">tedarikçiye soruldu</span> }
+                                    @if (g.Karar == GelmeyenKarar.Beklenmiyor) { <span class="ct-cip">bu ay beklenmiyor</span> }
+                                </span>
+                                <span class="fk-tutar"><b>@CtBicim.Tutar(g.Tutar, g.ParaBirimi)</b><span class="ct-alt">@g.Kalemler.Count bedel</span></span>
+                            </summary>
+                            <div class="fk-ic">
+                                <div class="ym-tablo-kap">
+                                    <table class="ym-tablo">
+                                        <thead><tr><th>Bedel</th><th>Seri no</th><th>Hastane</th><th class="ym-sayi-h">Beklenen</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var k in g.Kalemler)
+                                            {
+                                                <tr><td><span class="ct-mono">@k.MalzemeKodu</span><div class="ct-alt">@k.Tanim</div></td><td class="ct-mono">@(k.SeriNo ?? "—")</td><td>@(k.HastaneAdi ?? "—")</td><td class="ym-sayi-h ct-nowrap">@CtBicim.Tutar(k.Tutar, g.ParaBirimi)</td></tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </details>
+                        @if (g.KararNotu != null) { <div class="fk-not"><i class="fe fe-message-square"></i> @g.KararNotu</div> }
+                        @if (g.Karar.HasValue)
+                        {
+                            <div class="fk-karar-bilgi ct-alt">
+                                @g.KararVerenAd · @(g.KararTarihi?.ToString("dd.MM.yyyy HH:mm", CtBicim.TR))
+                                @if (!Model.Kapali)
+                                {
+                                    <form method="post" asp-action="GelmeyenKarar" class="ct-sil-form">
+                                        <input type="hidden" name="tedarikciId" value="@Model.TedarikciID" /><input type="hidden" name="ay" value="@ayA" />
+                                        @foreach (var k in g.Kalemler) { <input type="hidden" name="kalemIdler" value="@k.SozlesmeKalemID" /> }
+                                        <button type="submit" class="fk-link">geri al</button>
+                                    </form>
+                                }
+                            </div>
+                        }
+                        else if (!Model.Kapali)
+                        {
+                            var idler = string.Join(",", g.Kalemler.Select(k => k.SozlesmeKalemID));
+                            <div class="fk-islem">
+                                <button type="button" class="ym-btn ym-btn-kucuk" data-fk-gelmedi="1" data-idler="@idler" data-no="SAP @g.SapSozlesmeNo"><i class="fe fe-send"></i> Tedarikçiye soruldu</button>
+                                <button type="button" class="ym-btn ym-btn-kucuk ym-btn-sade" data-fk-gelmedi="2" data-idler="@idler" data-no="SAP @g.SapSozlesmeNo"><i class="fe fe-minus-circle"></i> Bu ay beklenmiyor</button>
+                                <a class="ym-btn ym-btn-kucuk ym-btn-sade" asp-controller="Sozlesme" asp-action="Duzenle" asp-route-id="@g.SozlesmeID"><i class="fe fe-edit-2"></i> Tanımı düzelt</a>
+                            </div>
+                        }
+                    </article>
+                }
+            </section>
+
+            <section data-fk-panel="tanimsiz" hidden>
+                @if (tanimsiz.Count == 0) { <div class="ym-bos">Bütün faturaların sözleşmesi tanımlı.</div> }
+                else
+                {
+                    <div class="fk-panel-bas">
+                        <span class="ym-soluk ct-kucuk">Sözleşmesi tanımlı olmadığı için karşılaştırılamadı. Tanımı faturadan çıkarabilirsiniz.</span>
+                        @if (!Model.Kapali) { <a class="ym-btn ym-btn-ana ym-btn-kucuk fk-sag" asp-controller="Oneri" asp-action="Index" asp-route-tedarikciId="@Model.TedarikciID"><i class="fe fe-zap"></i> @Model.OneriSayisi sözleşme için öneriyi aç</a> }
+                    </div>
+                    @foreach (var f in tanimsiz) { <article class="fk-kart fk-k-tanimsiz"><partial name="_FaturaKart" model="f" /></article> }
+                }
+            </section>
+
+            <section data-fk-panel="biten" hidden>
+                @if (biten.Count == 0) { <div class="ym-bos">Henüz karar verilmiş fatura yok.</div> }
+                @foreach (var f in biten) { <article class="fk-kart"><partial name="_FaturaKart" model="f" /></article> }
+            </section>
+
+            <section data-fk-panel="kapsam" hidden>
+                <div class="fk-panel-bas ym-soluk ct-kucuk">Cihaz bilgisi taşımayan faturalar (reaktif, sarf). Kontrole girmez.</div>
+                @foreach (var f in Model.KapsamDisi)
+                {
+                    <article class="fk-kart fk-duz" data-ara="@f.FaturaNo @f.HastaneAdi @f.MusteriAd @f.SapSozlesmeNo">
+                        <span class="fk-ana"><b>@(f.HastaneAdi ?? CtBicim.MusteriAd(f.MusteriAd) ?? "—")</b><span class="ct-alt"><span class="ct-mono">@f.FaturaNo</span> · @CtBicim.Tarih(f.Tarih) · @string.Join(" ", f.Farklar)</span></span>
+                        <span class="fk-tutar"><b>@CtBicim.Tutar(f.KdvHaric, f.ParaBirimi)</b></span>
+                        @if (!Model.Kapali)
+                        {
+                            <form method="post" asp-action="Kapsam" class="ct-sil-form">
+                                <input type="hidden" name="id" value="@f.GelenFaturaID" /><input type="hidden" name="tedarikciId" value="@Model.TedarikciID" /><input type="hidden" name="ay" value="@ayA" /><input type="hidden" name="kapsamDisi" value="false" />
+                                <button type="submit" class="ym-btn ym-btn-kucuk ym-btn-sade">Kontrole al</button>
+                            </form>
+                        }
+                    </article>
+                }
+            </section>
+            <div class="ym-bos" data-fk-bulunamadi hidden>Aramaya uyan kayıt yok.</div>
+        </div>
+    }
+</div>
+
+<dialog class="ym-dialog" id="fkKarar">
+    <form method="post" data-karar-url="@Url.Action("Karar")" data-gelmedi-url="@Url.Action("GelmeyenKarar")" data-donem-url="@Url.Action("Donem")">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="tedarikciId" value="@Model.TedarikciID" /><input type="hidden" name="ay" value="@ayA" />
+        <div data-fk-alanlar></div>
+        <div class="ct-dialog-bas"><h3 data-fk-baslik></h3><button type="button" class="ct-ikon-btn" data-ct-dialog-kapat aria-label="Kapat"><i class="fe fe-x"></i></button></div>
+        <div class="ct-dialog-ic">
+            <div class="ym-alan" data-fk-not><label for="fkNot">Gerekçe</label><textarea id="fkNot" name="not" class="ym-girdi" rows="3" maxlength="500"></textarea></div>
+            <div class="ym-alan" data-fk-ay hidden><label for="fkAy">Kontrol ayı</label><input type="month" id="fkAy" name="yeniAy" class="ym-girdi" value="@ayA" /></div>
+        </div>
+        <div class="ct-dialog-alt"><button type="button" class="ym-btn ym-btn-sade" data-ct-dialog-kapat>Vazgeç</button><button type="submit" class="ym-btn ym-btn-ana">Kaydet</button></div>
+    </form>
+</dialog>

@@ -1,0 +1,78 @@
+@model BeklenenTabloVm
+@{
+    // ViewData["DosyaGoster"]: satırda dosya adı gösterilsin mi (genel plan ekranında evet)
+    var dosyaGoster = ViewData["DosyaGoster"] as bool? ?? false;
+    var buAy = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    var ayS = Model.Aylar.Count;
+    string Sayi(decimal d) => d.ToString(d == Math.Round(d) ? "N0" : "N2", CtBicim.TR);
+    string Hucre(decimal d) => d == 0 ? "·" : Sayi(d);
+}
+
+@if (Model.Satirlar.Count == 0)
+{
+    <div class="ym-bos">
+        <i class="fe fe-calendar"></i>
+        <div>Bu dönemde beklenen fatura yok.</div>
+        <div class="ct-kucuk">Sözleşme kalemlerinin tarihlerini ve sıklığını kontrol edin.</div>
+    </div>
+}
+else
+{
+    <div class="ym-tablo-kap">
+        <table class="ym-tablo ct-takvim">
+            <thead>
+                <tr>
+                    <th>@(dosyaGoster ? "Kurum / dosya" : "Kalem")</th>
+                    @foreach (var a in Model.Aylar)
+                    {
+                        <th class="ct-ay @(a == buAy ? "ct-bu-ay" : "")">@CtBicim.AyKisa(a)</th>
+                    }
+                    <th class="ct-toplam-s">Toplam</th>
+                </tr>
+            </thead>
+            <tbody>
+                @{ string? oncekiGrup = null; }
+                @foreach (var s in Model.Satirlar)
+                {
+                    if (s.Grup != oncekiGrup)
+                    {
+                        oncekiGrup = s.Grup;
+                        <tr class="ct-grup"><td colspan="@(ayS + 2)"><i class="fe fe-home"></i> @s.Grup</td></tr>
+                    }
+                    <tr>
+                        <td>
+                            @if (dosyaGoster)
+                            {
+                                <a class="ct-baslik-link" asp-controller="Dosya" asp-action="Detay" asp-route-id="@s.TakipDosyasiID">@s.DosyaAdi</a>
+                                <div class="ct-alt">@s.Baslik@(string.IsNullOrEmpty(s.Alt) ? "" : " — " + s.Alt)</div>
+                            }
+                            else
+                            {
+                                <div>@s.Baslik</div>
+                                @if (!string.IsNullOrEmpty(s.Alt)) { <div class="ct-alt">@s.Alt</div> }
+                            }
+                        </td>
+                        @for (int i = 0; i < ayS; i++)
+                        {
+                            <td class="ct-ay @(Model.Aylar[i] == buAy ? "ct-bu-ay" : "") @(s.Tutarlar[i] == 0 ? "ct-sifir" : "")">@Hucre(s.Tutarlar[i])</td>
+                        }
+                        <td class="ct-toplam-s">@Sayi(s.Toplam) <span class="ym-soluk ct-kucuk">@s.ParaBirimi</span></td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                @foreach (var (pb, at) in Model.AyToplamlari.OrderBy(x => x.Key))
+                {
+                    <tr>
+                        <td>Toplam (@pb)</td>
+                        @for (int i = 0; i < ayS; i++)
+                        {
+                            <td class="ct-ay @(Model.Aylar[i] == buAy ? "ct-bu-ay" : "") @(at[i] == 0 ? "ct-sifir" : "")">@Hucre(at[i])</td>
+                        }
+                        <td class="ct-toplam-s">@Sayi(at.Sum()) <span class="ym-soluk ct-kucuk">@pb</span></td>
+                    </tr>
+                }
+            </tfoot>
+        </table>
+    </div>
+}

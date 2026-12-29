@@ -1,0 +1,58 @@
+@model CtCihazAktarimSonucVm
+@{
+    ViewData["Title"] = "Cihaz listesi yükleme";
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Cihazlar</a>
+            <h1>Cihaz listesi yükleme</h1>
+            <p>@Model.DosyaAdi</p>
+        </div>
+        <div class="ym-ust-sag">
+            <a class="ym-btn" asp-action="Sablon"><i class="fe fe-download"></i> Şablon</a>
+            <a class="ym-btn ym-btn-ana" asp-action="Index"><i class="fe fe-list"></i> Cihaz listesine dön</a>
+        </div>
+    </div>
+
+    @if (Model.Kaydedildi)
+    {
+        <div class="ym-bildirim">
+            <i class="fe fe-check-circle"></i>
+            <div><b>Liste kaydedildi.</b></div>
+        </div>
+        <div class="ym-izgara ym-izgara-4 ct-kpiler">
+            <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Yeni cihaz</div><div class="ym-kpi-deger">@Model.Eklenen</div></div>
+            <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Kurumu değişen</div><div class="ym-kpi-deger">@Model.Tasinan</div><div class="ym-kpi-alt">eski yerleşim kapatıldı</div></div>
+            <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Bilgisi güncellenen</div><div class="ym-kpi-deger">@Model.Guncellenen</div></div>
+            <div class="ym-kart ym-kpi"><div class="ym-kpi-ad">Değişmeyen</div><div class="ym-kpi-deger">@Model.Degismeyen</div></div>
+        </div>
+    }
+    else
+    {
+        <div class="ym-bildirim ym-bildirim-hata">
+            <i class="fe fe-alert-circle"></i>
+            <div>
+                <b>Hiçbir şey kaydedilmedi.</b> Aşağıdaki satırları düzeltip dosyayı yeniden yükleyin.
+            </div>
+        </div>
+        <div class="ym-kart ct-bolum">
+            <div class="ym-kart-baslik"><h2>Hatalar</h2><span class="ym-cip">@Model.Hatalar.Count</span></div>
+            <div class="ym-kart-ic">
+                <ul class="ct-uyari-liste" style="margin:0">
+                    @foreach (var h in Model.Hatalar.Take(200)) { <li>@h</li> }
+                </ul>
+                @if (Model.Hatalar.Count > 200) { <div class="ym-soluk">… ve @(Model.Hatalar.Count - 200) hata daha.</div> }
+            </div>
+        </div>
+    }
+
+    @if (Model.Uyarilar.Count > 0)
+    {
+        <div class="ym-bildirim ym-bildirim-uyari">
+            <i class="fe fe-alert-triangle"></i>
+            <ul class="ct-uyari-liste">@foreach (var u in Model.Uyarilar) { <li>@u</li> }</ul>
+        </div>
+    }
+</div>

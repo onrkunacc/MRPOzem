@@ -1,0 +1,154 @@
+@model FkOnerilerVm
+@{
+    ViewData["Title"] = "Tanım önerileri";
+    var toplamSoz = Model.Kartlar.Sum(k => k.Sozlesmeler.Count);
+}
+@section Scripts {
+    <script src="~/js/cihaz-takip.js" asp-append-version="true"></script>
+    <script src="~/js/fatura-kontrol.js" asp-append-version="true"></script>
+}
+<div class="ym ym-genis" data-fk-oneri>
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-controller="Fatura" asp-action="Index" asp-route-tedarikciId="@Model.TedarikciID"><i class="fe fe-arrow-left"></i> Fatura Kontrol</a>
+            <h1>Tanım önerileri</h1>
+            <p>
+                @if (Model.Kartlar.Count > 0) { <span>@Model.AySayisi ayın @Model.FaturaSayisi faturasından @toplamSoz sözleşme çıkarıldı. Hastaneyi ve ihaleyi seçip kaydedin.</span> }
+                else { <span>Faturalardan çıkarılan, henüz tanımlanmamış sözleşmeler burada listelenir.</span> }
+            </p>
+        </div>
+        <div class="ym-ust-sag"><a class="ym-btn" asp-controller="Dosya" asp-action="Yeni"><i class="fe fe-plus"></i> Takip dosyası (ihale) oluştur</a></div>
+    </div>
+
+    @if (Model.Kartlar.Count == 0)
+    {
+        <div class="ym-kart"><div class="ym-bos"><i class="fe fe-check-circle"></i>
+            <div><b>@(Model.FaturaSayisi == 0 ? "Henüz fatura yüklenmemiş" : "Tanımlanacak sözleşme kalmadı")</b></div>
+            @if (Model.FaturaSayisi == 0) { <a class="ym-btn ym-btn-ana" asp-controller="Fatura" asp-action="Yukle"><i class="fe fe-upload"></i> Fatura yükle</a> }
+            else { <a class="ym-btn ym-btn-ana" asp-controller="Fatura" asp-action="Index"><i class="fe fe-check-square"></i> Aylık kontrole git</a> }
+        </div></div>
+    }
+    else
+    {
+        <div class="ym-bildirim ym-bildirim-bilgi"><i class="fe fe-info"></i>
+            <div>Fiyatlar tedarikçinin <b>kestiği</b> fiyatlardır. Kaydettikten sonra her sözleşmeyi bir kez proformayla karşılaştırıp dosyasında <b>Proformayı doğrula</b> deyin. Birden çok hastaneli ihalede önce dosyayı açıp hastanelerini seçerseniz buradaki kartlar doğru dosyayla gelir.</div>
+        </div>
+        <template id="fkHastaneler"><option value="">Karttaki hastane</option>@foreach (var h in Model.Hastaneler) { <option value="@h.Id">@h.Ad</option> }</template>
+    }
+
+    @for (var i = 0; i < Model.Kartlar.Count; i++)
+    {
+        var k = Model.Kartlar[i];
+        var yeniGerekli = k.Sozlesmeler.Any(s => !s.SozlesmeID.HasValue);
+        var kid = "k" + i;
+        <form method="post" asp-action="Kaydet" class="ym-kart fk-oneri">
+            <input type="hidden" name="TedarikciID" value="@k.TedarikciID" /><input type="hidden" name="MusteriNo" value="@k.MusteriNo" /><input type="hidden" name="MusteriAd" value="@k.MusteriAd" />
+            <div class="ym-kart-baslik">
+                <h2>@(CtBicim.MusteriAd(k.MusteriAd) ?? "Ship-to bilgisi yok")</h2>
+                <span class="ct-cip ct-mono">Ship-to @(k.MusteriNo ?? "—")</span>
+                <span class="ym-soluk ct-kucuk">@k.Sozlesmeler.Count sözleşme · @k.Sozlesmeler.Sum(s => s.Kalemler.Count) bedel</span>
+            </div>
+            <div class="ym-kart-ic ct-form-izgara fk-kart-secim">
+                <div class="ym-alan">
+                    <label class="ct-zorunlu" for="@(kid)h">Hastane</label>
+                    <select id="@(kid)h" name="HospitalID" class="ym-girdi" required>
+                        <option value="">— Seçin —</option>
+                        @foreach (var h in Model.Hastaneler) { <option value="@h.Id" selected="@(h.Id == k.HospitalID)">@h.Ad</option> }
+                    </select>
+                    @if (k.HastaneTahmin) { <div class="ym-ipucu">Ad benzerliğinden önerildi, kontrol edin.</div> }
+                </div>
+                @if (yeniGerekli)
+                {
+                    <div class="ym-alan">
+                        <label class="ct-zorunlu" for="@(kid)d">Takip dosyası (ihale)</label>
+                        <select id="@(kid)d" name="TakipDosyasiID" class="ym-girdi" required data-fk-dosya>
+                            <option value="">— Seçin —</option>
+                            <option value="0">+ Yeni dosya oluştur</option>
+                            @foreach (var d in Model.Dosyalar) { <option value="@d.Id" data-kurumlar="@d.Ek" selected="@(d.Id == k.TakipDosyasiID)">@d.Ad</option> }
+                        </select>
+                    </div>
+                    <div class="ym-alan" data-fk-yeni hidden><label class="ct-zorunlu" for="@(kid)y">Yeni dosya adı</label><input id="@(kid)y" name="YeniDosyaAdi" class="ym-girdi" maxlength="200" placeholder="ör. Denizli 2026 Biyokimya–Hormon" /></div>
+                    <div class="ym-alan" data-fk-yeni hidden><label for="@(kid)yb">İhale başlangıcı</label><input id="@(kid)yb" type="date" name="YeniDosyaBaslangic" class="ym-girdi" /></div>
+                    <div class="ym-alan" data-fk-yeni hidden><label for="@(kid)ye">İhale bitişi</label><input id="@(kid)ye" type="date" name="YeniDosyaBitis" class="ym-girdi" /><div class="ym-ipucu">Bu tarihten sonra fatura beklenmez.</div></div>
+                }
+                <div class="ym-alan">
+                    <label for="@(kid)m">Cihazlar</label>
+                    <select id="@(kid)m" name="Mulkiyet" class="ym-girdi">@foreach (var m in Enum.GetValues<CihazMulkiyet>()) { <option value="@((int)m)" selected="@(m == k.Mulkiyet)">@CihazTakipAdlar.Ad(m)</option> }</select>
+                </div>
+            </div>
+            @for (var j = 0; j < k.Sozlesmeler.Count; j++)
+            {
+                var s = k.Sozlesmeler[j]; var sp = $"Sozlesmeler[{j}].";
+                <div class="fk-oneri-soz">
+                    <input type="hidden" name="@(sp)SapSozlesmeNo" value="@s.SapSozlesmeNo" /><input type="hidden" name="@(sp)FaturaNolar" value="@s.FaturaNolar" /><input type="hidden" name="@(sp)VadeGun" value="@s.VadeGun" />
+                    <div class="fk-oneri-bas">
+                        <label class="fk-hepsi"><input type="checkbox" data-fk-soz-sec checked="@s.Kalemler.All(x => x.Sec)" /> <b>SAP <span class="ct-mono">@s.SapSozlesmeNo</span></b></label>
+                        <span class="ct-alt">@s.FaturaNolar@(s.SiparisRef == null ? "" : " · sipariş " + s.SiparisRef)@(s.VadeGun.HasValue ? $" · vade {s.VadeGun} gün" : "")</span>
+                        @if (s.SozlesmeID.HasValue)
+                        {
+                            <span class="ct-cip ct-cip-uyari">"@s.MevcutDosyaAdi" dosyasında tanımlı; bu bedeller sözleşmede yok</span>
+                        }
+                        else if (Model.Dosyalar.Count > 0 && k.Sozlesmeler.Count > 1)
+                        {
+                            <select name="@(sp)TakipDosyasiID" class="ym-girdi fk-soz-dosya" aria-label="SAP @s.SapSozlesmeNo için dosya">
+                                <option value="">Karttaki dosya</option>
+                                @foreach (var d in Model.Dosyalar) { <option value="@d.Id">@d.Ad</option> }
+                            </select>
+                        }
+                    </div>
+                    <details class="fk-oneri-det" open="@(s.SozlesmeID.HasValue || s.Kalemler.Any(x => x.Notlar.Count > 0))">
+                    <summary>
+                        <i class="fe fe-chevron-right fk-ok"></i>
+                        <span class="fk-ozet-kalem">
+                            @foreach (var g in s.Kalemler.GroupBy(x => (x.MalzemeKodu, x.Tanim, x.Model, x.BirimTutar, x.Siklik)))
+                            {
+                                <span><b>@g.Count() ×</b> @(g.Key.Model ?? g.Key.Tanim) <span class="ym-soluk">@g.Key.MalzemeKodu · @g.Key.BirimTutar USD · @CihazTakipAdlar.Ad(g.Key.Siklik).ToLower(CtBicim.TR)</span></span>
+                            }
+                        </span>
+                        @if (s.Kalemler.All(x => x.GorulenAy < 2)) { <span class="ct-cip" title="Sıklık en az iki ayın faturasından anlaşılır; tek seferlik ya da 3 aylık olanı satırda değiştirin">sıklık: tek ay görüldü</span> }
+                    </summary>
+                    <div class="ym-tablo-kap">
+                        <table class="ym-tablo fk-oneri-tablo">
+                            <thead><tr><th></th><th>Malzeme</th><th>Cihaz</th><th>Bedel</th><th>Sıklık</th><th class="ym-sayi-h">Fiyat (USD)</th><th>Başlangıç</th><th>Farklıysa</th></tr></thead>
+                            <tbody>
+                                @for (var n = 0; n < s.Kalemler.Count; n++)
+                                {
+                                    var x = s.Kalemler[n]; var p = $"{sp}Kalemler[{n}].";
+                                    <tr>
+                                        <td><input type="checkbox" name="@(p)Sec" value="true" checked="@x.Sec" data-fk-satir-sec aria-label="@x.MalzemeKodu @x.SeriNo ekle" />
+                                            <input type="hidden" name="@(p)MalzemeKodu" value="@x.MalzemeKodu" /><input type="hidden" name="@(p)Tanim" value="@x.Tanim" /><input type="hidden" name="@(p)SeriNo" value="@x.SeriNo" /><input type="hidden" name="@(p)KdvOrani" value="@x.KdvOrani" /><input type="hidden" name="@(p)Miktar" value="@x.Miktar" /></td>
+                                        <td><span class="ct-mono">@x.MalzemeKodu</span><div class="ct-alt">@x.Tanim · KDV %@x.KdvOrani@(x.Miktar != "1" ? " · " + x.Miktar + " adet" : "")</div>
+                                            @foreach (var nt in x.Notlar) { <div class="fk-uyari-not">@nt</div> }</td>
+                                        <td>
+                                            @if (x.SeriNo != null)
+                                            {
+                                                <span class="ct-mono">@x.SeriNo</span>
+                                                @if (x.KayitliYer != null) { <div class="ct-alt">kayıtlı: @x.KayitliYer</div><input type="hidden" name="@(p)Model" value="@x.Model" /> }
+                                                else { <input name="@(p)Model" class="ym-girdi" value="@x.Model" maxlength="150" aria-label="Model" /> }
+                                            }
+                                            else { <span class="ym-soluk">cihaza bağlı değil</span> }
+                                        </td>
+                                        <td><select name="@(p)BedelTuru" class="ym-girdi" aria-label="Bedel türü">@foreach (var b in Enum.GetValues<BedelTuru>()) { <option value="@((int)b)" selected="@(b == x.BedelTuru)">@CihazTakipAdlar.Ad(b)</option> }</select></td>
+                                        <td><select name="@(p)Siklik" class="ym-girdi" aria-label="Sıklık">@foreach (var q in Enum.GetValues<FaturaSikligi>()) { <option value="@((int)q)" selected="@(q == x.Siklik)">@CihazTakipAdlar.Ad(q)</option> }</select>
+                                            @if (x.GorulenAy < 2) { <div class="ct-alt" title="Sıklık en az iki ayın faturasından anlaşılır">tek ay görüldü</div> } else { <div class="ct-alt">@x.GorulenAy ay görüldü</div> }</td>
+                                        <td><input name="@(p)BirimTutar" class="ym-girdi fk-fiyat" value="@x.BirimTutar" inputmode="decimal" aria-label="Fiyat" /></td>
+                                        <td><input type="date" name="@(p)Baslangic" class="ym-girdi" value="@CtBicim.Girdi(x.Baslangic)" aria-label="Başlangıç" /></td>
+                                        <td>
+                                            @if (x.SeriNo != null && x.KayitliYer == null)
+                                            {
+                                                <select name="@(p)HospitalID" class="ym-girdi" data-fk-hastane aria-label="Cihazın bulunduğu hastane"><option value="">Karttaki hastane</option></select>
+                                                <select name="@(p)Mulkiyet" class="ym-girdi" aria-label="Mülkiyet"><option value="">Karttaki mülkiyet</option>@foreach (var m in Enum.GetValues<CihazMulkiyet>()) { <option value="@((int)m)">@CihazTakipAdlar.KisaAd(m)</option> }</select>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    </details>
+                </div>
+            }
+            <div class="ct-dialog-alt"><span class="ym-soluk ct-kucuk" data-fk-secili></span><button type="submit" class="ym-btn ym-btn-ana"><i class="fe fe-check"></i> Tanımla</button></div>
+        </form>
+    }
+</div>

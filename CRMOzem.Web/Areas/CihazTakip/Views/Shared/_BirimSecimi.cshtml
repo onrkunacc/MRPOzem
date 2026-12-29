@@ -1,0 +1,15 @@
+@model (CtBirimSecenekleri Secenekler, string Id, string KurumId, int? Secili)
+@*
+    Laboratuvar birimi seçimi. Kurum seçildiğinde o hastanenin Hastane Birimleri'nde kayıtlı
+    birimleri listenin başına alınır (cihaz-takip.js → data-ct-birim).
+*@
+@{
+    var eslesme = System.Text.Json.JsonSerializer.Serialize(Model.Secenekler.HastaneBirimleri);
+}
+<select id="@Model.Id" name="BirimId" class="ym-girdi" data-ct-birim="@Model.KurumId" data-hb="@eslesme">
+    <option value="">—</option>
+    @foreach (var b in Model.Secenekler.Tumu)
+    {
+        <option value="@b.Id" selected="@(b.Id == Model.Secili)">@b.Ad</option>
+    }
+</select>

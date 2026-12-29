@@ -1,0 +1,249 @@
+@model SozlesmeFormVm
+@{
+    ViewData["Title"] = Model.Yeni ? "Yeni Sözleşme" : "Sözleşmeyi Düzenle";
+    var kalemler = Model.Kalemler.Count > 0 ? Model.Kalemler : new List<SozlesmeKalemFormVm> { new() };
+    var dosyaKurumlari = Model.Hastaneler.Where(h => h.Ek == "dosya").ToList();
+    var digerKurumlar = Model.Hastaneler.Where(h => h.Ek != "dosya").ToList();
+    var bedeller = Enum.GetValues<BedelTuru>();
+    var sikliklar = new[] { FaturaSikligi.Aylik, FaturaSikligi.UcAylik, FaturaSikligi.AltiAylik, FaturaSikligi.Yillik, FaturaSikligi.TekSefer };
+}
+
+@functions {
+    // Bir kalem satırı. i = "0", "1" … ya da şablon için "__i__"
+    async Task Satir(SozlesmeKalemFormVm k, string i, int no, List<CtSecenek> dosyaKurumlari, List<CtSecenek> digerKurumlar,
+               List<CtSecenek> cihazlar, BedelTuru[] bedeller, FaturaSikligi[] sikliklar)
+    {
+        var p = $"Kalemler[{i}].";
+        <tr data-ct-kalem>
+            <td><div class="ct-no" data-ct-no>@no</div></td>
+            <td>
+                <div class="ct-yigin">
+                    @if (k.SozlesmeKalemID > 0) { <input type="hidden" name="@(p)SozlesmeKalemID" value="@k.SozlesmeKalemID" /> }
+                    <input class="ym-girdi" name="@(p)Tanim" value="@k.Tanim" maxlength="250" placeholder="Tanım * (ör. AOS Alinity c)" aria-label="Tanım" />
+                    <input class="ym-girdi ct-mono" name="@(p)MalzemeKodu" value="@k.MalzemeKodu" maxlength="40" placeholder="Malzeme kodu" aria-label="Malzeme kodu" />
+                    <input class="ym-girdi" name="@(p)Aciklama" value="@k.Aciklama" maxlength="500" placeholder="Not (isteğe bağlı)" aria-label="Not" />
+                </div>
+            </td>
+            <td>
+                <div class="ct-yigin">
+                    <select class="ym-girdi" name="@(p)BedelTuru" aria-label="Bedel türü">
+                        @foreach (var b in bedeller) { <option value="@((int)b)" selected="@(b == k.BedelTuru)">@CihazTakipAdlar.Ad(b)</option> }
+                    </select>
+                    <select class="ym-girdi" name="@(p)Siklik" aria-label="Sıklık" data-ct-siklik>
+                        @foreach (var s in sikliklar) { <option value="@((int)s)" selected="@(s == k.Siklik)">@CihazTakipAdlar.Ad(s)</option> }
+                    </select>
+                </div>
+            </td>
+            <td>
+                <div class="ct-yigin">
+                    <select class="ym-girdi" name="@(p)HospitalID" aria-label="Kurum">
+                        <option value="">@(dosyaKurumlari.Count == 1 ? "— Dosyanın kurumu —" : "— Kurum seçin —")</option>
+                        @if (dosyaKurumlari.Count > 0)
+                        {
+                            <optgroup label="Dosyanın kurumları">
+                                @foreach (var h in dosyaKurumlari) { <option value="@h.Id" selected="@(h.Id == k.HospitalID)">@h.Ad</option> }
+                            </optgroup>
+                        }
+                        <optgroup label="Diğer kurumlar">
+                            @foreach (var h in digerKurumlar) { <option value="@h.Id" selected="@(h.Id == k.HospitalID)">@h.Ad</option> }
+                        </optgroup>
+                    </select>
+                    <select class="ym-girdi" name="@(p)CihazID" aria-label="Cihaz">
+                        <option value="">— Cihaz yok —</option>
+                        @foreach (var c in cihazlar) { <option value="@c.Id" selected="@(c.Id == k.CihazID)">@c.Ad@(c.Ek != null ? "  ·  " + c.Ek : "")</option> }
+                    </select>
+                </div>
+            </td>
+            <td>
+                <div class="ct-yigin">
+                    <input class="ym-girdi ym-sayi-h" name="@(p)BirimTutar" value="@k.BirimTutar" inputmode="decimal" placeholder="Dönem tutarı *" aria-label="Dönem tutarı" data-ct-tutar style="text-align:right" />
+                    <input class="ym-girdi" name="@(p)Miktar" value="@k.Miktar" inputmode="decimal" placeholder="Miktar (1)" aria-label="Miktar" data-ct-miktar style="text-align:right" />
+                    <div class="ct-aylik" data-ct-aylik></div>
+                </div>
+            </td>
+            <td>
+                <div class="ct-yigin">
+                    <input class="ym-girdi" type="date" name="@(p)BaslangicTarihi" value="@CtBicim.Girdi(k.BaslangicTarihi)" aria-label="Başlangıç" title="Boşsa sözleşmenin başlangıcı" />
+                    <input class="ym-girdi" type="date" name="@(p)BitisTarihi" value="@CtBicim.Girdi(k.BitisTarihi)" aria-label="Bitiş" title="Boşsa sözleşmenin bitişi" />
+                </div>
+            </td>
+            <td>
+                <div class="ct-islem">
+                    <button type="button" class="ct-ikon-btn" data-ct-kopyala title="Satırı kopyala (fiyat değişikliği için)"><i class="fe fe-copy"></i></button>
+                    <button type="button" class="ct-ikon-btn ct-sil" data-ct-satir-sil title="Satırı sil"><i class="fe fe-trash-2"></i></button>
+                </div>
+            </td>
+        </tr>
+    }
+}
+
+@section Scripts {
+    <script src="~/js/cihaz-takip.js" asp-append-version="true"></script>
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-controller="Dosya" asp-action="Detay" asp-route-id="@Model.TakipDosyasiID"><i class="fe fe-arrow-left"></i> @Model.DosyaAdi</a>
+            <h1>@(Model.Yeni ? "Yeni sözleşme" : "Sözleşme SAP " + Model.SapSozlesmeNo)</h1>
+            <p>@Model.TedarikciAdi proforması. Her kalem bir faturalama planı satırıdır: dönem tutarı, sıklık ve geçerlilik tarihleriyle beklenen faturayı oluşturur.</p>
+        </div>
+    </div>
+
+    @if (Model.Hatalar.Count > 0)
+    {
+        <div class="ym-bildirim ym-bildirim-hata">
+            <i class="fe fe-alert-circle"></i>
+            <div>
+                <b>Kaydedilemedi.</b>
+                <ul class="ct-uyari-liste">@foreach (var h in Model.Hatalar.Take(15)) { <li>@h</li> }</ul>
+                @if (Model.Hatalar.Count > 15) { <div>… ve @(Model.Hatalar.Count - 15) hata daha.</div> }
+            </div>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(Model.KaynakDosya))
+    {
+        <div class="ym-bildirim ym-bildirim-bilgi">
+            <i class="fe fe-file-text"></i>
+            <div><b>@Model.KaynakDosya okundu, @Model.Kalemler.Count kalem forma alındı.</b> Kontrol edip <b>Kaydet</b>'e basın; kaydetmeden hiçbir şey değişmez.</div>
+        </div>
+    }
+    @if (Model.Uyarilar.Count > 0)
+    {
+        <div class="ym-bildirim ym-bildirim-uyari">
+            <i class="fe fe-alert-triangle"></i>
+            <ul class="ct-uyari-liste">@foreach (var u in Model.Uyarilar.Take(15)) { <li>@u</li> }</ul>
+        </div>
+    }
+
+    <form method="post" asp-action="Kaydet" enctype="multipart/form-data" novalidate data-ct-sozlesme-form>
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="TakipDosyasiID" value="@Model.TakipDosyasiID" />
+        @if (!Model.Yeni) { <input type="hidden" name="SozlesmeID" value="@Model.SozlesmeID" /> }
+
+        <div class="ym-kart ct-bolum">
+            <div class="ym-kart-baslik"><h2>Sözleşme bilgileri</h2></div>
+            <div class="ym-kart-ic ct-form-izgara">
+                <div class="ym-alan">
+                    <label class="ct-zorunlu" for="sap">SAP sözleşme no</label>
+                    <input id="sap" name="SapSozlesmeNo" class="ym-girdi ct-mono" maxlength="30" value="@Model.SapSozlesmeNo" placeholder="ör. 40012345" />
+                    <div class="ym-ipucu">Faturadaki "SAP Sözleşme #" notuyla aynı olmalı.</div>
+                </div>
+                <div class="ym-alan">
+                    <label for="proforma">Proforma no</label>
+                    <input id="proforma" name="ProformaNo" class="ym-girdi" maxlength="50" value="@Model.ProformaNo" />
+                </div>
+                <div class="ym-alan">
+                    <label for="proformaTarih">Proforma tarihi</label>
+                    <input id="proformaTarih" type="date" name="ProformaTarihi" class="ym-girdi" value="@CtBicim.Girdi(Model.ProformaTarihi)" />
+                </div>
+                <div class="ym-alan">
+                    <label class="ct-zorunlu" for="bas">Başlangıç</label>
+                    <input id="bas" type="date" name="BaslangicTarihi" class="ym-girdi" value="@CtBicim.Girdi(Model.BaslangicTarihi)" />
+                </div>
+                <div class="ym-alan">
+                    <label for="bit">Bitiş</label>
+                    <input id="bit" type="date" name="BitisTarihi" class="ym-girdi" value="@CtBicim.Girdi(Model.BitisTarihi)" />
+                    <div class="ym-ipucu">Boşsa dosyanın bitişi geçerli.</div>
+                </div>
+                <div class="ym-alan">
+                    <label for="pb">Para birimi</label>
+                    <select id="pb" name="ParaBirimi" class="ym-girdi" data-ct-pb>
+                        @foreach (var pb in new[] { "USD", "EUR", "TRY" })
+                        {
+                            <option value="@pb" selected="@(pb == Model.ParaBirimi)">@pb</option>
+                        }
+                    </select>
+                </div>
+                <div class="ym-alan">
+                    <label for="faturaMusteri">Fatura Ship-to</label>
+                    <input id="faturaMusteri" name="FaturaMusteriNo" class="ym-girdi" maxlength="30" value="@Model.FaturaMusteriNo" placeholder="boşsa cihazın hastanesi" title="Bu sözleşmenin faturalarının kesildiği müşteri numarası" />
+                </div>
+                <div class="ym-alan">
+                    <label for="vadeGun">Vade (gün)</label>
+                    <input id="vadeGun" name="VadeGun" type="number" min="0" max="720" class="ym-girdi" value="@Model.VadeGun" placeholder="boşsa kontrol edilmez" />
+                </div>
+                <div class="ym-alan ct-tam">
+                    <label for="aciklama">Açıklama</label>
+                    <input id="aciklama" name="Aciklama" class="ym-girdi" maxlength="1000" value="@Model.Aciklama" />
+                </div>
+            </div>
+        </div>
+
+        <div class="ym-kart ct-bolum">
+            <div class="ym-kart-baslik">
+                <h2>Kalemler</h2>
+                <span class="ym-cip" data-ct-kalem-sayac>@kalemler.Count kalem</span>
+                <span class="ym-sag ym-soluk ct-kucuk">Fiyat değişirse eski satırın bitişini kapatın, kopyala ile yeni fiyatlı satır açın.</span>
+            </div>
+
+            <div class="ct-excel-kutu">
+                <i class="fe fe-upload-cloud"></i>
+                <div class="ct-excel-metin">
+                    <b>Excel'den doldur</b>
+                    <div class="ym-soluk ct-kucuk">Tanım ve Dönem Tutarı zorunlu; Ship-to / hastane ve cihaz seri no okunup eşleştirilir. Mevcut kalem listesi dosyadakilerle değişir.</div>
+                </div>
+                <input type="file" name="dosya" accept=".xlsx,.xlsm" class="ym-girdi" data-ct-dosya />
+                <button type="submit" class="ym-btn" formaction="@Url.Action("ExcelOku")" formnovalidate data-ct-excel-btn disabled><i class="fe fe-file-text"></i> Oku</button>
+                <a class="ym-btn ym-btn-sade" asp-action="Sablon"><i class="fe fe-download"></i> Şablon</a>
+            </div>
+
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo ct-kalem-tablo" data-ct-kalem-tablo>
+                    <colgroup>
+                        <col style="width:3rem" />
+                        <col />
+                        <col style="width:130px" />
+                        <col style="width:24%" />
+                        <col style="width:140px" />
+                        <col style="width:140px" />
+                        <col style="width:44px" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Tanım · malzeme kodu</th>
+                            <th>Bedel · sıklık</th>
+                            <th>Kurum · cihaz</th>
+                            <th class="ym-sayi-h">Tutar · miktar</th>
+                            <th>Başlangıç · bitiş</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (int i = 0; i < kalemler.Count; i++)
+                        {
+                            await Satir(kalemler[i], i.ToString(), i + 1, dosyaKurumlari, digerKurumlar, Model.Cihazlar, bedeller, sikliklar);
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <template data-ct-kalem-sablon>
+                @{ await Satir(new SozlesmeKalemFormVm(), "__i__", 0, dosyaKurumlari, digerKurumlar, Model.Cihazlar, bedeller, sikliklar); }
+            </template>
+
+            <div class="ct-kalem-alt">
+                <button type="button" class="ym-btn ym-btn-kucuk" data-ct-satir-ekle><i class="fe fe-plus"></i> Kalem ekle</button>
+                <span class="ym-soluk ct-kucuk">Dönem tutarı: bir faturada beklenen tutar, KDV hariç. Miktar boşsa 1.</span>
+                <span class="ct-toplam" data-ct-aylik-toplam></span>
+            </div>
+        </div>
+
+        <div class="ym-kart ym-yapiskan-alt">
+            <span class="ym-soluk ct-kucuk"><i class="fe fe-info"></i> Boş satırlar kaydedilmez.</span>
+            <div class="ym-sag">
+                <a class="ym-btn ym-btn-sade" asp-controller="Dosya" asp-action="Detay" asp-route-id="@Model.TakipDosyasiID">Vazgeç</a>
+                <button type="submit" class="ym-btn ym-btn-ana"><i class="fe fe-check"></i> Kaydet</button>
+            </div>
+        </div>
+    </form>
+
+    @if (!Model.Yeni)
+    {
+        <form method="post" asp-action="Sil" asp-route-id="@Model.SozlesmeID" asp-route-dosyaId="@Model.TakipDosyasiID" class="ct-sil-form"
+              onsubmit="return confirm('Sözleşme ve bütün kalemleri silinecek. Devam edilsin mi?');" style="display:block;margin-top:1rem">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="ym-btn ym-btn-sade ym-btn-kucuk ct-tehlike-btn"><i class="fe fe-trash-2"></i> Sözleşmeyi sil</button>
+        </form>
+    }
+</div>

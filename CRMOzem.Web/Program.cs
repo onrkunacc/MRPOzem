@@ -140,7 +140,8 @@ builder.Services.AddScoped<IKotaRaporService, KotaRaporService>();
 builder.Services.AddScoped<IIhaleTakipService, IhaleTakipService>();
 builder.Services.AddScoped<ITestGrupService, TestGrupService>();
 builder.Services.AddScoped<IMasrafYonetimService, MasrafYonetimService>();
-
+builder.Services.AddScoped<ICihazTakipService, CihazTakipService>();
+builder.Services.AddScoped<IFaturaKontrolService, FaturaKontrolService>();
 // Sayfa yetkileri — Yönetim → Roller ve Yetkiler (rol başına sayfa işaretleme)
 builder.Services.AddScoped<IYetkiService, YetkiService>();
 builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, CRMOzem.Web.Yetki.SayfaYetkiHandler>();

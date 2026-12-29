@@ -1,0 +1,64 @@
+@model FkYuklemeVm
+@{
+    ViewData["Title"] = "Fatura yükle";
+}
+@section Scripts {
+    <script src="~/js/cihaz-takip.js" asp-append-version="true"></script>
+    <script src="~/js/fatura-kontrol.js" asp-append-version="true"></script>
+}
+<div class="ym">
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-action="Index" asp-route-tedarikciId="@Model.TedarikciID"><i class="fe fe-arrow-left"></i> Fatura Kontrol</a>
+            <h1>Fatura yükle</h1>
+            <p>e-Fatura XML'lerini tek tek ya da zip olarak yükleyin. Daha önce yüklenen fatura ikinci kez eklenmez.</p>
+        </div>
+    </div>
+
+    @if (Model.Yuklendi && Model.Okunan > 0)
+    {
+        <div class="ym-kart ct-bolum">
+            <div class="ym-kart-baslik"><h2>@Model.Eklenen fatura eklendi</h2></div>
+            <div class="ym-kart-ic">
+                <dl class="ym-tanim">
+                    <dt>Okunan</dt><dd>@Model.Okunan</dd>
+                    @if (Model.ZatenVar > 0) { <dt>Zaten yüklü</dt><dd>@Model.ZatenVar</dd> }
+                    @if (Model.KapsamDisi > 0) { <dt>Kapsam dışı</dt><dd>@Model.KapsamDisi <span class="ym-soluk">cihaz bilgisi yok (reaktif, sarf)</span></dd> }
+                    @if (Model.OneriSayisi > 0) { <dt>Tanımsız sözleşme</dt><dd>@Model.OneriSayisi</dd> }
+                </dl>
+                <div class="fk-sonraki">
+                    @if (Model.OneriSayisi > 0) { <a class="ym-btn ym-btn-ana" asp-controller="Oneri" asp-action="Index" asp-route-tedarikciId="@Model.TedarikciID"><i class="fe fe-zap"></i> Tanım önerilerini aç</a> }
+                    @foreach (var (ay, adet) in Model.Aylar) { <a class="ym-btn" asp-action="Index" asp-route-tedarikciId="@Model.TedarikciID" asp-route-ay="@CtBicim.AyAnahtar(ay)">@CtBicim.Ay(ay) (@adet)</a> }
+                </div>
+            </div>
+        </div>
+    }
+    @if (Model.Hatalar.Count > 0)
+    {
+        <div class="ym-bildirim @(Model.Eklenen > 0 ? "ym-bildirim-uyari" : "ym-bildirim-hata")"><i class="fe fe-alert-triangle"></i>
+            <ul class="ct-uyari-liste">@foreach (var h in Model.Hatalar.Take(50)) { <li>@h</li> } @if (Model.Hatalar.Count > 50) { <li>… ve @(Model.Hatalar.Count - 50) satır daha</li> }</ul>
+        </div>
+    }
+
+    <form method="post" asp-action="Yukle" enctype="multipart/form-data" class="ym-kart" data-fk-yukle>
+        <div class="ym-kart-ic">
+            @if (Model.Tedarikciler.Count > 1)
+            {
+                <div class="ym-alan">
+                    <label for="ted">Tedarikçi</label>
+                    <select id="ted" name="tedarikciId" class="ym-girdi">
+                        @foreach (var t in Model.Tedarikciler) { <option value="@t.Id" selected="@(t.Id == Model.TedarikciID)">@t.Ad</option> }
+                    </select>
+                </div>
+            }
+            else { <input type="hidden" name="tedarikciId" value="@Model.TedarikciID" /> }
+            <label class="fk-birak" data-fk-birak>
+                <i class="fe fe-upload-cloud"></i>
+                <b>Dosyaları buraya bırakın ya da seçin</b>
+                <span class="ym-soluk ct-kucuk" data-fk-dosya-ad>.xml ya da .zip, birden çok dosya olabilir</span>
+                <input type="file" name="dosyalar" multiple accept=".xml,.zip" />
+            </label>
+        </div>
+        <div class="ct-dialog-alt"><button type="submit" class="ym-btn ym-btn-ana" disabled data-fk-yukle-btn><i class="fe fe-upload"></i> <span>Yükle</span></button></div>
+    </form>
+</div>

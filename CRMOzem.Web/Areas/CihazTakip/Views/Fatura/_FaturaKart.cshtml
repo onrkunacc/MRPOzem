@@ -1,0 +1,105 @@
+@model FkFaturaVm
+@{
+    var ayKapali = (bool)(ViewData["Kapali"] ?? false);
+    var secilir = !ayKapali && Model.Acik && Model.Sonuc == FaturaSonuc.Uyuyor;
+    var tr = CtBicim.TR;
+    var ara = string.Join(" ", new[] { Model.FaturaNo, Model.HastaneAdi, Model.MusteriAd, Model.SapSozlesmeNo, Model.DosyaAdi }.Concat(Model.Satirlar.Select(s => s.SeriNo + " " + s.MalzemeKodu)));
+}
+<details class="fk-fatura" data-ara="@ara">
+    <summary>
+        @if (secilir)
+        {
+            <input type="checkbox" name="idler" value="@Model.GelenFaturaID" form="topluOnay" checked="@(!Model.Dogrulanmadi)" data-fk-sec aria-label="@Model.FaturaNo seç" />
+        }
+        <i class="fe fe-chevron-right fk-ok"></i>
+        <span class="fk-ana">
+            <b>@(Model.HastaneAdi ?? CtBicim.MusteriAd(Model.MusteriAd) ?? "Hastane bilinmiyor")</b>
+            <span class="ct-alt"><span class="ct-mono">@Model.FaturaNo</span> · @CtBicim.Tarih(Model.Tarih) · SAP <span class="ct-mono">@(Model.SapSozlesmeNo ?? "yok")</span>@(Model.DosyaAdi == null ? "" : " · " + Model.DosyaAdi)</span>
+        </span>
+        <span class="fk-cipler">
+            @if (Model.Karar == FaturaKarar.Onaylandi && !Model.KararDustu) { <span class="ct-cip ct-cip-ok">@(Model.Sonuc == FaturaSonuc.Uyuyor ? "onaylandı" : "farkla kabul")</span> }
+            @if (Model.Karar == FaturaKarar.Itiraz && !Model.KararDustu) { <span class="ct-cip ct-cip-tehlike">itiraz</span> }
+            @if (Model.KararDustu) { <span class="ct-cip ct-cip-uyari" title="Karar verildikten sonra tanımlar değişti; yeniden bakın">karar sonrası değişti</span> }
+            @if (Model.Dogrulanmadi) { <span class="ct-cip ct-cip-uyari" title="Beklenen fiyatlar faturadan alındı, proformayla karşılaştırılmadı">proforma doğrulanmadı</span> }
+        </span>
+        <span class="fk-tutar">
+            <b>@(Model.Doviz.HasValue ? CtBicim.Tutar(Model.Doviz.Value, Model.DovizPb) : CtBicim.Tutar(Model.KdvHaric, Model.ParaBirimi))</b>
+            <span class="ct-alt">@Model.Satirlar.Count satır</span>
+        </span>
+    </summary>
+    <div class="fk-ic">
+        <div class="ct-alt fk-bilgi">
+            Ship-to <span class="ct-mono">@(Model.MusteriNo ?? "—")</span>@(Model.MusteriAd == null ? "" : " " + Model.MusteriAd)
+            · KDV hariç @CtBicim.Tutar(Model.KdvHaric, Model.ParaBirimi)
+            @if (Model.Kur.HasValue) { <span> · kur @Model.Kur.Value.ToString("0.0000##", tr)</span> }
+            @if (Model.VadeGun.HasValue) { <span> · vade @Model.VadeGun gün</span> }
+        </div>
+        <div class="ym-tablo-kap">
+            <table class="ym-tablo fk-satirlar">
+                <thead><tr><th>Malzeme</th><th>Seri no</th><th>Cihazın yeri</th><th class="ym-sayi-h">KDV</th><th class="ym-sayi-h">Beklenen</th><th class="ym-sayi-h">Kesilen</th></tr></thead>
+                <tbody>
+                    @foreach (var s in Model.Satirlar)
+                    {
+                        <tr class="@(s.Farkli ? "fk-farkli" : "")">
+                            <td><span class="ct-mono">@s.MalzemeKodu</span><div class="ct-alt">@s.Tanim</div></td>
+                            <td class="ct-nowrap">
+                                @if (s.CihazID.HasValue) { <a class="ct-mono" asp-controller="Cihaz" asp-action="Detay" asp-route-id="@s.CihazID">@s.SeriNo</a> }
+                                else { <span class="ct-mono">@(s.SeriNo ?? "—")</span> }
+                            </td>
+                            <td>@(s.HastaneAdi ?? "—")@if (s.Mulkiyet != null) { <span class="ct-cip fk-mulk">@s.Mulkiyet</span> }</td>
+                            <td class="ym-sayi-h">@(s.KdvOrani.HasValue ? "%" + s.KdvOrani.Value.ToString("0.##", tr) : "—")</td>
+                            <td class="ym-sayi-h ct-nowrap">@(s.Beklenen.HasValue ? CtBicim.Tutar(s.Beklenen.Value) : "—")</td>
+                            <td class="ym-sayi-h ct-nowrap"><b>@(s.Doviz.HasValue ? CtBicim.Tutar(s.Doviz.Value, s.DovizPb) : CtBicim.Tutar(s.Tutar, Model.ParaBirimi))</b></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (!ayKapali)
+        {
+            <div class="fk-diger">
+                <button type="button" class="ym-btn ym-btn-kucuk ym-btn-sade" data-fk-donem="@Model.GelenFaturaID" data-no="@Model.FaturaNo"><i class="fe fe-calendar"></i> Başka aya taşı</button>
+                <form method="post" asp-action="Kapsam" class="ct-sil-form">
+                    <input type="hidden" name="id" value="@Model.GelenFaturaID" /><input type="hidden" name="tedarikciId" value="@ViewData["Ted"]" /><input type="hidden" name="ay" value="@ViewData["AyA"]" /><input type="hidden" name="kapsamDisi" value="true" />
+                    <button type="submit" class="ym-btn ym-btn-kucuk ym-btn-sade"><i class="fe fe-slash"></i> Cihaz faturası değil</button>
+                </form>
+                <form method="post" asp-action="Sil" class="ct-sil-form" onsubmit="return confirm('@Model.FaturaNo silinsin mi? XML yeniden yüklenebilir.');">
+                    <input type="hidden" name="id" value="@Model.GelenFaturaID" /><input type="hidden" name="tedarikciId" value="@ViewData["Ted"]" /><input type="hidden" name="ay" value="@ViewData["AyA"]" />
+                    <button type="submit" class="ym-btn ym-btn-kucuk ym-btn-sade ct-tehlike-btn"><i class="fe fe-trash-2"></i> Sil</button>
+                </form>
+            </div>
+        }
+    </div>
+</details>
+@if (Model.Farklar.Count > 0 && Model.Sonuc == FaturaSonuc.Farkli)
+{
+    <ul class="fk-farklar">
+        @foreach (var f in Model.Farklar.Take(8)) { <li>@f</li> }
+        @if (Model.Farklar.Count > 8) { <li class="ym-soluk">… ve @(Model.Farklar.Count - 8) fark daha</li> }
+    </ul>
+}
+@if (!Model.Acik && Model.KararNotu != null)
+{
+    <div class="fk-not"><i class="fe fe-message-square"></i> @Model.KararNotu</div>
+}
+@if (!Model.Acik)
+{
+    <div class="fk-karar-bilgi ct-alt">
+        @Model.KararVerenAd · @(Model.KararTarihi?.ToString("dd.MM.yyyy HH:mm", tr))
+        @if (!ayKapali)
+        {
+            <form method="post" asp-action="Karar" class="ct-sil-form">
+                <input type="hidden" name="id" value="@Model.GelenFaturaID" /><input type="hidden" name="tedarikciId" value="@ViewData["Ted"]" /><input type="hidden" name="ay" value="@ViewData["AyA"]" /><input type="hidden" name="karar" value="0" />
+                <button type="submit" class="fk-link">geri al</button>
+            </form>
+        }
+    </div>
+}
+@if (!ayKapali && Model.Acik && Model.Sonuc == FaturaSonuc.Farkli)
+{
+    <div class="fk-islem">
+        <button type="button" class="ym-btn ym-btn-kucuk" data-fk-karar="1" data-id="@Model.GelenFaturaID" data-no="@Model.FaturaNo"><i class="fe fe-check"></i> Farkla kabul et</button>
+        <button type="button" class="ym-btn ym-btn-kucuk ct-tehlike-btn" data-fk-karar="2" data-id="@Model.GelenFaturaID" data-no="@Model.FaturaNo"><i class="fe fe-flag"></i> İtiraz et</button>
+        @if (Model.SozlesmeID.HasValue) { <a class="ym-btn ym-btn-kucuk ym-btn-sade" asp-controller="Sozlesme" asp-action="Duzenle" asp-route-id="@Model.SozlesmeID"><i class="fe fe-edit-2"></i> Tanımı düzelt</a> }
+    </div>
+}

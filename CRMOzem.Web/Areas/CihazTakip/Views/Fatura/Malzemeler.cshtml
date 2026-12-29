@@ -1,0 +1,46 @@
+@model FkMalzemelerVm
+@{
+    ViewData["Title"] = "Malzeme kodları";
+}
+<div class="ym">
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-action="Index" asp-route-tedarikciId="@Model.TedarikciID"><i class="fe fe-arrow-left"></i> Fatura Kontrol</a>
+            <h1>Malzeme kodları</h1>
+            <p>Her kodun bedel türü ve beklenen KDV oranı. KDV boşsa kontrol edilmez.</p>
+        </div>
+    </div>
+    <div class="ym-kart">
+        @if (Model.Malzemeler.Count == 0)
+        {
+            <div class="ym-bos"><i class="fe fe-tag"></i><div>Kodlar, tanım önerilerini kaydettikçe faturadan otomatik eklenir.</div></div>
+        }
+        else
+        {
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo fk-malzeme">
+                    <thead><tr><th>Kod</th><th>Tanım</th><th>Bedel türü</th><th>KDV %</th><th class="ym-sayi-h">Kullanım</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var m in Model.Malzemeler)
+                        {
+                            var fid = "m" + m.TedarikciMalzemeID;
+                            <tr>
+                                <td class="ct-mono ct-nowrap">@m.MalzemeKodu</td>
+                                <td><input form="@fid" name="Tanim" class="ym-girdi" value="@m.Tanim" maxlength="250" aria-label="Tanım" /></td>
+                                <td><select form="@fid" name="BedelTuru" class="ym-girdi" aria-label="Bedel türü">@foreach (var b in Enum.GetValues<BedelTuru>()) { <option value="@((int)b)" selected="@(b == m.BedelTuru)">@CihazTakipAdlar.Ad(b)</option> }</select></td>
+                                <td><input form="@fid" name="KdvOrani" class="ym-girdi fk-dar" value="@m.KdvOrani" inputmode="decimal" aria-label="KDV oranı" /></td>
+                                <td class="ym-sayi-h">@m.KalemSayisi</td>
+                                <td>
+                                    <form method="post" asp-action="MalzemeKaydet" id="@fid">
+                                        <input type="hidden" name="TedarikciMalzemeID" value="@m.TedarikciMalzemeID" /><input type="hidden" name="MalzemeKodu" value="@m.MalzemeKodu" /><input type="hidden" name="tedarikciId" value="@Model.TedarikciID" />
+                                        <button type="submit" class="ym-btn ym-btn-kucuk">Kaydet</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

@@ -1,0 +1,146 @@
+@model TakipDosyasiFormVm
+@{
+    ViewData["Title"] = Model.Yeni ? "Yeni Takip Dosyası" : "Takip Dosyasını Düzenle";
+    var secili = Model.HospitalIDler.ToHashSet();
+    var hastaneler = Model.Hastaneler.OrderBy(h => secili.Contains(h.Id) ? 0 : 1).ThenBy(h => h.Ad, StringComparer.Create(CtBicim.TR, true)).ToList();
+}
+
+@section Scripts {
+    <script src="~/js/cihaz-takip.js" asp-append-version="true"></script>
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            @if (Model.Yeni)
+            {
+                <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Takip Dosyaları</a>
+            }
+            else
+            {
+                <a class="ym-geri" asp-action="Detay" asp-route-id="@Model.TakipDosyasiID"><i class="fe fe-arrow-left"></i> Dosyaya dön</a>
+            }
+            <h1>@(Model.Yeni ? "Yeni takip dosyası" : "Takip dosyasını düzenle")</h1>
+            <p>Dosya bir ihale ya da ticari anlaşmadır. Kurumları burada seçin; sözleşme ve cihazları dosya açıldıktan sonra eklersiniz.</p>
+        </div>
+    </div>
+
+    @if (Model.Hatalar.Count > 0)
+    {
+        <div class="ym-bildirim ym-bildirim-hata">
+            <i class="fe fe-alert-circle"></i>
+            <div><b>Kaydedilemedi.</b><ul class="ct-uyari-liste">@foreach (var h in Model.Hatalar) { <li>@h</li> }</ul></div>
+        </div>
+    }
+
+    <form method="post" asp-action="Kaydet" novalidate>
+        @Html.AntiForgeryToken()
+        @if (!Model.Yeni) { <input type="hidden" name="TakipDosyasiID" value="@Model.TakipDosyasiID" /> }
+
+        <div class="ym-kart ct-bolum">
+            <div class="ym-kart-baslik"><h2>Dosya bilgileri</h2></div>
+            <div class="ym-kart-ic ct-form-izgara">
+                <div class="ym-alan ct-genis">
+                    <label class="ct-zorunlu" for="ad">Dosya adı</label>
+                    <input id="ad" name="Ad" class="ym-girdi" maxlength="200" value="@Model.Ad" required placeholder="ör. Denizli Devlet 2026 Biyokimya cihaz ihalesi" />
+                </div>
+                <div class="ym-alan">
+                    <label class="ct-zorunlu" for="ted">Tedarikçi</label>
+                    <select id="ted" name="TedarikciID" class="ym-girdi">
+                        @foreach (var t in Model.Tedarikciler)
+                        {
+                            <option value="@t.Id" selected="@(t.Id == Model.TedarikciID)">@t.Ad</option>
+                        }
+                    </select>
+                </div>
+                <div class="ym-alan">
+                    <label for="tur">Dayanak</label>
+                    <select id="tur" name="Tur" class="ym-girdi">
+                        @foreach (var t in Enum.GetValues<TakipDosyasiTuru>())
+                        {
+                            <option value="@((int)t)" selected="@(t == Model.Tur)">@CihazTakipAdlar.Ad(t)</option>
+                        }
+                    </select>
+                </div>
+                <div class="ym-alan">
+                    <label for="ihaleNo">İhale / sözleşme no <span class="ym-soluk">(isteğe bağlı)</span></label>
+                    <input id="ihaleNo" name="IhaleNo" class="ym-girdi" maxlength="100" value="@Model.IhaleNo" placeholder="ör. 2025/1234567" data-ct-ihale-no />
+                    <span class="ym-soluk ct-kucuk" data-ct-ihale-oneri hidden></span>
+                </div>
+                <div class="ym-alan">
+                    <label for="durum">Durum</label>
+                    <select id="durum" name="Durum" class="ym-girdi">
+                        @foreach (var d in Enum.GetValues<TakipDosyasiDurum>())
+                        {
+                            <option value="@((int)d)" selected="@(d == Model.Durum)">@CihazTakipAdlar.Ad(d)</option>
+                        }
+                    </select>
+                    <div class="ym-ipucu">Taslak planlara girmez; kapanan dosyada bitişten (yoksa bugünden) sonra fatura beklenmez.</div>
+                </div>
+                <div class="ym-alan">
+                    <label for="bas">Başlangıç</label>
+                    <input id="bas" type="date" name="BaslangicTarihi" class="ym-girdi" value="@CtBicim.Girdi(Model.BaslangicTarihi)" />
+                </div>
+                <div class="ym-alan">
+                    <label for="bit">Bitiş</label>
+                    <input id="bit" type="date" name="BitisTarihi" class="ym-girdi" value="@CtBicim.Girdi(Model.BitisTarihi)" />
+                    <div class="ym-ipucu">Sözleşmede bitiş yoksa planlar burada durur.</div>
+                </div>
+                <div class="ym-alan">
+                    <label for="kota">Kota Takip bağlantısı <span class="ym-soluk">(isteğe bağlı)</span></label>
+                    <select id="kota" name="KotaID" class="ym-girdi">
+                        <option value="">— Bağlı değil —</option>
+                        @foreach (var k in Model.Kotalar)
+                        {
+                            <option value="@k.Id" selected="@(k.Id == Model.KotaID)">@k.Ad</option>
+                        }
+                    </select>
+                </div>
+                <div class="ym-alan">
+                    <label for="sorumlu">Sorumlu</label>
+                    <input id="sorumlu" name="Sorumlu" class="ym-girdi" maxlength="100" value="@Model.Sorumlu" />
+                </div>
+                <div class="ym-alan ct-tam">
+                    <label for="aciklama">Açıklama</label>
+                    <textarea id="aciklama" name="Aciklama" class="ym-girdi" rows="2" maxlength="1000">@Model.Aciklama</textarea>
+                </div>
+            </div>
+        </div>
+
+        <div class="ym-kart ct-bolum">
+            <div class="ym-kart-baslik">
+                <h2>Kurumlar</h2>
+                <span class="ym-cip" data-ct-kurum-sayac>@secili.Count seçili</span>
+                <span class="ym-sag ym-soluk ct-kucuk">Faturalar kurumlara Ship-to numarasıyla bağlanır.</span>
+            </div>
+            <div class="ym-kart-ic">
+                <div class="ct-kurum-sec" data-ct-kurum-sec>
+                    <div class="ct-kurum-arac">
+                        <i class="fe fe-search ym-soluk"></i>
+                        <input type="search" class="ym-girdi" placeholder="Hastane ara…" data-ct-kurum-ara autocomplete="off" />
+                        <label class="ym-soluk ct-kucuk" style="margin:0 0 0 auto;display:flex;gap:.35rem;align-items:center">
+                            <input type="checkbox" data-ct-kurum-yalniz /> Yalnız seçililer
+                        </label>
+                    </div>
+                    <div class="ct-kurum-liste">
+                        @foreach (var h in hastaneler)
+                        {
+                            var s = secili.Contains(h.Id);
+                            <label class="@(s ? "ct-secili" : "")" data-ad="@h.Ad.ToLower(CtBicim.TR)" data-ihale="@(Model.HastaneIhaleNolari.TryGetValue(h.Id, out var ino) ? ino : null)">
+                                <input type="checkbox" name="HospitalIDler" value="@h.Id" checked="@s" /> @h.Ad
+                            </label>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="ym-kart ym-yapiskan-alt">
+            <span class="ym-soluk ct-kucuk"><i class="fe fe-info"></i> Kaydettikten sonra dosya sayfasından sözleşme ve cihaz ekleyebilirsiniz.</span>
+            <div class="ym-sag">
+                <a class="ym-btn ym-btn-sade" href="@(Model.Yeni ? Url.Action("Index") : Url.Action("Detay", new { id = Model.TakipDosyasiID }))">Vazgeç</a>
+                <button type="submit" class="ym-btn ym-btn-ana"><i class="fe fe-check"></i> Kaydet</button>
+            </div>
+        </div>
+    </form>
+</div>

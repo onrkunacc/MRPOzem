@@ -1,0 +1,158 @@
+@model TakipDosyasiListeVm
+@{
+    ViewData["Title"] = "Takip Dosyaları";
+    string DurumSinif(TakipDosyasiDurum d) => d switch
+    {
+        TakipDosyasiDurum.Aktif => "ym-durum ym-durum-ok",
+        TakipDosyasiDurum.Taslak => "ym-durum ym-durum-bekliyor",
+        _ => "ym-durum ym-durum-pasif"
+    };
+}
+
+@section Scripts {
+    <script src="~/js/cihaz-takip.js" asp-append-version="true"></script>
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <h1>Takip Dosyaları</h1>
+            <p>Tedarikçi cihaz işleri: hangi kurumlarda, hangi sözleşmeyle, ayda ne kadar fatura beklendiği.</p>
+        </div>
+        <div class="ym-ust-sag">
+            <a class="ym-btn" asp-controller="Plan" asp-action="Index"><i class="fe fe-calendar"></i> Faturalama planı</a>
+            <a class="ym-btn ym-btn-ana" asp-action="Yeni"><i class="fe fe-plus"></i> Yeni dosya</a>
+        </div>
+    </div>
+
+    <div class="ym-izgara ym-izgara-4 ct-kpiler">
+        <div class="ym-kart ym-kpi">
+            <div class="ym-kpi-ad">Aktif dosya</div>
+            <div class="ym-kpi-deger">@Model.AktifDosya</div>
+            <div class="ym-kpi-alt">@Model.KurumSayisi kurum</div>
+        </div>
+        <div class="ym-kart ym-kpi">
+            <div class="ym-kpi-ad">Kurumda duran cihaz</div>
+            <div class="ym-kpi-deger">@Model.YerlesikCihaz</div>
+            <div class="ym-kpi-alt"><a asp-controller="Cihaz" asp-action="Index" asp-route-tedarikciId="@Model.TedarikciID">Cihazlara git</a></div>
+        </div>
+        <div class="ym-kart ym-kpi">
+            <div class="ym-kpi-ad">Aylık beklenen fatura</div>
+            <div class="ym-kpi-deger" style="font-size:1.25rem">@CtBicim.Tutarlar(Model.AylikBeklenen)</div>
+            <div class="ym-kpi-alt">aktif dosyalar, bugün geçerli kalemler (KDV hariç)</div>
+        </div>
+        <div class="ym-kart ym-kpi @(Model.EksikTanimli > 0 ? "ym-uyari-kart" : "")">
+            <div class="ym-kpi-ad">Tanımı eksik dosya</div>
+            <div class="ym-kpi-deger">@Model.EksikTanimli</div>
+            <div class="ym-kpi-alt">kurum, Ship-to ya da sözleşme eksik</div>
+        </div>
+    </div>
+
+    <div class="ym-kart">
+        <form method="get" class="ym-arac">
+            <div class="ym-ara">
+                <i class="fe fe-search"></i>
+                <input type="search" class="ym-girdi" placeholder="Dosya, kurum, ihale no ara…" data-ct-ara="#dosyaTablo" autocomplete="off" />
+            </div>
+            <select name="tedarikciId" class="ym-girdi" data-ct-oto aria-label="Tedarikçi">
+                <option value="">Tüm tedarikçiler</option>
+                @foreach (var t in Model.Tedarikciler)
+                {
+                    <option value="@t.Id" selected="@(t.Id == Model.TedarikciID)">@t.Ad</option>
+                }
+            </select>
+            <input type="hidden" name="durum" value="@Model.Durum" />
+            <div class="ym-sekmeler" style="margin-left:auto">
+                <a class="@(Model.Durum == "aktif" ? "aktif" : "")" asp-route-tedarikciId="@Model.TedarikciID" asp-route-durum="aktif">Açık</a>
+                <a class="@(Model.Durum == "kapandi" ? "aktif" : "")" asp-route-tedarikciId="@Model.TedarikciID" asp-route-durum="kapandi">Kapanan</a>
+                <a class="@(Model.Durum == "hepsi" ? "aktif" : "")" asp-route-tedarikciId="@Model.TedarikciID" asp-route-durum="hepsi">Tümü</a>
+            </div>
+        </form>
+
+        @if (Model.Dosyalar.Count == 0)
+        {
+            <div class="ym-bos">
+                <i class="fe fe-folder"></i>
+                <div><b>Bu süzgeçte takip dosyası yok</b></div>
+                <div>Bir ihale ya da ticari anlaşma için dosya açın; kurumları, sözleşmeyi ve cihazları ona bağlayın.</div>
+                <a class="ym-btn ym-btn-ana" asp-action="Yeni" style="margin-top:1rem"><i class="fe fe-plus"></i> İlk dosyayı oluştur</a>
+            </div>
+        }
+        else
+        {
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo" id="dosyaTablo">
+                    <thead>
+                        <tr>
+                            <th style="min-width:260px">Dosya</th>
+                            <th>Kurumlar</th>
+                            <th>Dönem</th>
+                            <th class="ym-sayi-h">Sözleşme</th>
+                            <th class="ym-sayi-h">Cihaz</th>
+                            <th class="ym-sayi-h">Aylık beklenen</th>
+                            <th>Durum</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in Model.Dosyalar)
+                        {
+                            var url = Url.Action("Detay", new { id = d.TakipDosyasiID });
+                            var ara = string.Join(" ", new[] { d.Ad, d.TedarikciAdi, d.IhaleNo ?? "", d.KotaKodu ?? "" }.Concat(d.Kurumlar)).ToLower(CtBicim.TR);
+                            <tr class="ct-satir-link @(d.Durum == TakipDosyasiDurum.Kapandi ? "ct-pasif" : "")" data-href="@url" data-ara="@ara">
+                                <td>
+                                    <a class="ct-baslik-link" href="@url">@d.Ad</a>
+                                    <div class="ct-alt">
+                                        @d.TedarikciAdi · @CihazTakipAdlar.Ad(d.Tur)
+                                        @if (!string.IsNullOrEmpty(d.IhaleNo)) { <span> · @d.IhaleNo</span> }
+                                        @if (!string.IsNullOrEmpty(d.KotaKodu)) { <span> · Kota @d.KotaKodu</span> }
+                                    </div>
+                                </td>
+                                <td>
+                                    @if (d.Kurumlar.Count == 0)
+                                    {
+                                        <span class="ym-soluk">—</span>
+                                    }
+                                    else
+                                    {
+                                        <div>@d.Kurumlar[0]</div>
+                                        @if (d.Kurumlar.Count > 1)
+                                        {
+                                            <div class="ct-alt" title="@string.Join(", ", d.Kurumlar.Skip(1))">+@(d.Kurumlar.Count - 1) kurum daha</div>
+                                        }
+                                    }
+                                </td>
+                                <td class="ct-nowrap">
+                                    <div>@CtBicim.Donem(d.BaslangicTarihi, d.BitisTarihi)</div>
+                                    @if (d.KalanGun.HasValue && d.KalanGun < 0)
+                                    {
+                                        <span class="ct-cip ct-cip-tehlike">bitiş @(-d.KalanGun) gün geçti</span>
+                                    }
+                                    else if (d.KalanGun.HasValue && d.KalanGun <= 60)
+                                    {
+                                        <span class="ct-cip ct-cip-uyari">@d.KalanGun gün kaldı</span>
+                                    }
+                                </td>
+                                <td class="ym-sayi-h">
+                                    @d.SozlesmeSayisi
+                                    <div class="ct-alt">@d.KalemSayisi kalem</div>
+                                </td>
+                                <td class="ym-sayi-h">@d.CihazSayisi</td>
+                                <td class="ym-sayi-h ct-nowrap"><b>@CtBicim.Tutarlar(d.AylikBeklenen)</b></td>
+                                <td>
+                                    <span class="@DurumSinif(d.Durum)">@CihazTakipAdlar.Ad(d.Durum)</span>
+                                    @if (d.Eksikler.Count > 0)
+                                    {
+                                        <div class="ct-cipler" style="margin-top:.25rem">
+                                            @foreach (var e in d.Eksikler) { <span class="ct-cip ct-cip-uyari">@e</span> }
+                                        </div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="ym-bos" data-ct-bos hidden>Aramaya uyan dosya yok.</div>
+            </div>
+        }
+    </div>
+</div>

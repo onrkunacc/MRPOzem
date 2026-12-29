@@ -12,7 +12,8 @@
             <p>
                 <a asp-controller="HospitalTestSet" asp-action="Index" asp-route-hospitalId="@Model.HospitalID">Test seti</a> ·
                 <a asp-controller="HospitalBirim" asp-action="Index" asp-route-hospitalId="@Model.HospitalID">Birimler</a> ·
-                <a asp-controller="Report" asp-action="Index" asp-route-hastaneId="@Model.HospitalID">Kullanım raporu</a>
+                <a asp-controller="Report" asp-action="Index" asp-route-hastaneId="@Model.HospitalID">Kullanım raporu</a> ·
+                <a asp-area="CihazTakip" asp-controller="Cihaz" asp-action="Index" asp-route-hospitalId="@Model.HospitalID">Cihazlar</a>
             </p>
         </div>
     </div>

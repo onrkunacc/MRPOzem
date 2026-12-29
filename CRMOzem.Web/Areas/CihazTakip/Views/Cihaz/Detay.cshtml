@@ -1,0 +1,223 @@
+@model CtCihazDetayVm
+@{
+    var c = Model.Ozet;
+    ViewData["Title"] = c.SeriNo + " · " + c.Model;
+    var acik = Model.Yerlesimler.FirstOrDefault(y => !y.BitisTarihi.HasValue || y.BitisTarihi > DateTime.Today);
+}
+
+@section Scripts {
+    <script src="~/js/cihaz-takip.js" asp-append-version="true"></script>
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Cihazlar</a>
+            <h1><span class="ct-mono">@c.SeriNo</span> · @c.Model</h1>
+            <p>
+                @c.TedarikciAdi · @CihazTakipAdlar.Ad(c.Tur)
+                @if (!string.IsNullOrEmpty(c.MalzemeKodu)) { <span> · malzeme <span class="ct-mono">@c.MalzemeKodu</span></span> }
+                @if (!c.Aktif) { <span> · <span class="ct-cip">pasif</span></span> }
+            </p>
+        </div>
+        <div class="ym-ust-sag">
+            <a class="ym-btn" asp-action="Duzenle" asp-route-id="@c.CihazID"><i class="fe fe-edit-2"></i> Düzenle</a>
+        </div>
+    </div>
+
+    <div class="ct-iki-sutun ct-bolum">
+        <div class="ym-kart">
+            <div class="ym-kart-baslik"><h2>Şu an</h2></div>
+            <div class="ym-kart-ic">
+                @if (c.HospitalID.HasValue)
+                {
+                    <div class="ct-yer-kart">
+                        <i class="fe fe-map-pin"></i>
+                        <div>
+                            <div class="ct-yer-ad">@c.HastaneAdi</div>
+                            <div class="ym-soluk">
+                                @(c.Mulkiyet.HasValue ? CihazTakipAdlar.Ad(c.Mulkiyet.Value) : "")
+                                · @CtBicim.Tarih(c.YerlesimBaslangic) tarihinden beri
+                                @if (!string.IsNullOrEmpty(c.Konum)) { <span> · @c.Konum</span> }
+                            </div>
+                            @if (c.TakipDosyasiID.HasValue)
+                            {
+                                <div class="ct-kucuk" style="margin-top:.3rem"><i class="fe fe-folder"></i> <a asp-controller="Dosya" asp-action="Detay" asp-route-id="@c.TakipDosyasiID">@c.DosyaAdi</a></div>
+                            }
+                        </div>
+                    </div>
+                    @if (acik != null)
+                    {
+                        <form method="post" asp-action="YerlesimKapat" asp-route-id="@acik.CihazYerlesimID" asp-route-cihazId="@c.CihazID"
+                              style="display:flex;gap:.5rem;align-items:flex-end;flex-wrap:wrap;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--ym-cizgi)"
+                              onsubmit="return confirm('Cihaz bu kurumdan çıkarılacak (iade / depo). Devam edilsin mi?');">
+                            @Html.AntiForgeryToken()
+                            <div class="ym-alan" style="margin:0">
+                                <label for="cikis">Kurumdan çıkış tarihi</label>
+                                <input id="cikis" type="date" name="bitis" class="ym-girdi" value="@CtBicim.Girdi(DateTime.Today)" />
+                            </div>
+                            <button type="submit" class="ym-btn"><i class="fe fe-log-out"></i> Kurumdan çıkar</button>
+                        </form>
+                    }
+                }
+                else
+                {
+                    <div class="ct-yer-kart">
+                        <i class="fe fe-package"></i>
+                        <div>
+                            <div class="ct-yer-ad">Kurumsuz</div>
+                            <div class="ym-soluk">Açık yerleşimi yok (depoda ya da iade edildi).</div>
+                        </div>
+                    </div>
+                }
+                @if (!string.IsNullOrEmpty(Model.Aciklama))
+                {
+                    <div class="ym-soluk ct-kucuk" style="margin-top:1rem">@Model.Aciklama</div>
+                }
+                <div class="ym-soluk ct-kucuk" style="margin-top:.75rem">Son değişiklik: @Model.SonGuncelleme</div>
+            </div>
+        </div>
+
+        <div class="ym-kart">
+            <div class="ym-kart-baslik">
+                <h2>@(c.HospitalID.HasValue ? "Başka kuruma taşı" : "Kuruma yerleştir")</h2>
+            </div>
+            <form method="post" asp-action="Yerlestir" class="ym-kart-ic ct-form-izgara" novalidate>
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="CihazID" value="@c.CihazID" />
+                <div class="ym-alan ct-genis">
+                    <label class="ct-zorunlu" for="yKurum">Kurum</label>
+                    <select id="yKurum" name="HospitalID" class="ym-girdi" required>
+                        <option value="">Kurum seçin…</option>
+                        @foreach (var h in Model.Hastaneler)
+                        {
+                            <option value="@h.Id">@h.Ad</option>
+                        }
+                    </select>
+                </div>
+                <div class="ym-alan">
+                    <label class="ct-zorunlu" for="yBas">Başlangıç</label>
+                    <input id="yBas" type="date" name="BaslangicTarihi" class="ym-girdi" value="@CtBicim.Girdi(Model.YeniYerlesim.BaslangicTarihi)" />
+                </div>
+                <div class="ym-alan">
+                    <label for="yMulk">Mülkiyet</label>
+                    <select id="yMulk" name="Mulkiyet" class="ym-girdi">
+                        @foreach (var m in Enum.GetValues<CihazMulkiyet>())
+                        {
+                            <option value="@((int)m)" selected="@(m == Model.YeniYerlesim.Mulkiyet)">@CihazTakipAdlar.Ad(m)</option>
+                        }
+                    </select>
+                </div>
+                <div class="ym-alan">
+                    <label for="yBirim">Birim</label>
+                    <partial name="_BirimSecimi" model='(Model.Birimler, "yBirim", "yKurum", (int?)null)' />
+                </div>
+                <div class="ym-alan">
+                    <label for="yKonum">Konum ayrıntısı</label>
+                    <input id="yKonum" name="Konum" class="ym-girdi" maxlength="150" placeholder="ör. Acil lab." />
+                </div>
+                <div class="ym-alan">
+                    <label for="yDosya">Takip dosyası</label>
+                    <select id="yDosya" name="TakipDosyasiID" class="ym-girdi">
+                        <option value="">—</option>
+                        @foreach (var d in Model.Dosyalar)
+                        {
+                            <option value="@d.Id">@d.Ad</option>
+                        }
+                    </select>
+                </div>
+                <div class="ym-alan ct-genis">
+                    <label for="yAc">Not</label>
+                    <input id="yAc" name="Aciklama" class="ym-girdi" maxlength="500" />
+                </div>
+                <div class="ym-alan" style="display:flex;align-items:flex-end">
+                    <button type="submit" class="ym-btn ym-btn-ana" style="width:100%;justify-content:center"><i class="fe fe-check"></i> Kaydet</button>
+                </div>
+                @if (c.HospitalID.HasValue)
+                {
+                    <div class="ym-ipucu ct-tam" style="margin-top:-.4rem">Mevcut yerleşim (@c.HastaneAdi) yeni başlangıçtan bir gün önce kapatılır.</div>
+                }
+            </form>
+        </div>
+    </div>
+
+    <div class="ym-kart ct-bolum">
+        <div class="ym-kart-baslik"><h2>Yerleşim geçmişi</h2><span class="ym-cip">@Model.Yerlesimler.Count</span></div>
+        @if (Model.Yerlesimler.Count == 0)
+        {
+            <div class="ym-bos">Bu cihaz henüz bir kuruma yerleştirilmedi.</div>
+        }
+        else
+        {
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo">
+                    <thead><tr><th>Kurum</th><th>Mülkiyet</th><th>Dönem</th><th>Birim / konum</th><th>Takip dosyası</th><th>Giren</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var y in Model.Yerlesimler)
+                        {
+                            var gecmis = y.BitisTarihi.HasValue && y.BitisTarihi <= DateTime.Today;
+                            <tr class="@(gecmis ? "ct-gecmis" : "")">
+                                <td>@y.HastaneAdi@if (!string.IsNullOrEmpty(y.Aciklama)) { <div class="ct-alt">@y.Aciklama</div> }</td>
+                                <td>@CihazTakipAdlar.KisaAd(y.Mulkiyet)</td>
+                                <td class="ct-nowrap">@CtBicim.Donem(y.BaslangicTarihi, y.BitisTarihi)</td>
+                                <td>@(y.Konum ?? "—")</td>
+                                <td>
+                                    @if (y.TakipDosyasiID.HasValue)
+                                    {
+                                        <a asp-controller="Dosya" asp-action="Detay" asp-route-id="@y.TakipDosyasiID">@y.DosyaAdi</a>
+                                    }
+                                    else { <span class="ym-soluk">—</span> }
+                                </td>
+                                <td class="ym-soluk ct-kucuk">@y.OlusturanAd</td>
+                                <td class="ct-sag">
+                                    <form method="post" asp-action="YerlesimSil" asp-route-id="@y.CihazYerlesimID" asp-route-cihazId="@c.CihazID" class="ct-sil-form"
+                                          onsubmit="return confirm('Bu yerleşim kaydı silinsin mi? (Yanlış girildiyse kullanın; önceki yerleşimin bitişi kendiliğinden açılmaz.)');">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="ct-ikon-btn ct-sil" title="Kaydı sil"><i class="fe fe-trash-2"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <div class="ym-kart ct-bolum">
+        <div class="ym-kart-baslik"><h2>Faturalama planı kalemleri</h2><span class="ym-cip">@Model.PlanKalemleri.Count</span></div>
+        @if (Model.PlanKalemleri.Count == 0)
+        {
+            <div class="ym-bos">
+                Bu cihaz hiçbir sözleşme kalemine bağlı değil.
+                @if (c.Mulkiyet == CihazMulkiyet.Kira) { <div class="ct-kucuk">Kiralık cihazın AOS / kira bedeli sözleşmede bu cihaza bağlanmalı ki faturası takip edilebilsin.</div> }
+            </div>
+        }
+        else
+        {
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo">
+                    <thead><tr><th>Kalem</th><th>Sözleşme</th><th>Sıklık</th><th class="ym-sayi-h">Dönem tutarı</th><th>Geçerlilik</th></tr></thead>
+                    <tbody>
+                        @foreach (var k in Model.PlanKalemleri)
+                        {
+                            <tr>
+                                <td>@k.Tanim<div class="ct-alt">@CihazTakipAdlar.Ad(k.BedelTuru)</div></td>
+                                <td><a asp-controller="Dosya" asp-action="Detay" asp-route-id="@k.TakipDosyasiID">@k.DosyaAdi</a><div class="ct-alt">SAP <span class="ct-mono">@k.SapSozlesmeNo</span></div></td>
+                                <td>@CihazTakipAdlar.Ad(k.Siklik)</td>
+                                <td class="ym-sayi-h ct-nowrap"><b>@CtBicim.Tutar(k.DonemTutari, k.ParaBirimi)</b></td>
+                                <td class="ct-nowrap">@CtBicim.Donem(k.Baslangic, k.Bitis)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <form method="post" asp-action="Sil" asp-route-id="@c.CihazID" class="ct-sil-form"
+          onsubmit="return confirm('Cihaz ve yerleşim geçmişi silinecek. Devam edilsin mi?');">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="ym-btn ym-btn-sade ym-btn-kucuk ct-tehlike-btn"><i class="fe fe-trash-2"></i> Cihazı sil</button>
+    </form>
+</div>

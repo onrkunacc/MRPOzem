@@ -1,0 +1,336 @@
+@model TakipDosyasiDetayVm
+@{
+    ViewData["Title"] = Model.Ad;
+    var kalemSayisi = Model.Sozlesmeler.Sum(s => s.Kalemler.Count);
+    var onceki = Model.TakvimBaslangic.AddMonths(-12);
+    var sonraki = Model.TakvimBaslangic.AddMonths(12);
+    var buAy = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    string Mulkiyet(CihazMulkiyet? m) => m.HasValue ? CihazTakipAdlar.KisaAd(m.Value) : "—";
+}
+
+@section Scripts {
+    <script src="~/js/cihaz-takip.js" asp-append-version="true"></script>
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Takip Dosyaları</a>
+            <h1>@Model.Ad</h1>
+            <p>
+                @Model.TedarikciAdi · @CihazTakipAdlar.Ad(Model.Tur)
+                @if (!string.IsNullOrEmpty(Model.IhaleNo)) { <span> · @Model.IhaleNo</span> }
+                · @CtBicim.Donem(Model.BaslangicTarihi, Model.BitisTarihi)
+                · <span class="ym-durum @(Model.Durum == TakipDosyasiDurum.Aktif ? "ym-durum-ok" : Model.Durum == TakipDosyasiDurum.Taslak ? "ym-durum-bekliyor" : "ym-durum-pasif")">@CihazTakipAdlar.Ad(Model.Durum)</span>
+            </p>
+        </div>
+        <div class="ym-ust-sag">
+            <a class="ym-btn" asp-action="Duzenle" asp-route-id="@Model.TakipDosyasiID"><i class="fe fe-edit-2"></i> Düzenle</a>
+            <a class="ym-btn ym-btn-ana" asp-controller="Sozlesme" asp-action="Yeni" asp-route-dosyaId="@Model.TakipDosyasiID"><i class="fe fe-plus"></i> Sözleşme ekle</a>
+        </div>
+    </div>
+
+    @if (Model.Eksikler.Count > 0)
+    {
+        <div class="ym-bildirim ym-bildirim-uyari">
+            <i class="fe fe-alert-triangle"></i>
+            <div>
+                <b>Faturayla eşleşme için eksikler</b>
+                <ul class="ct-uyari-liste">@foreach (var e in Model.Eksikler) { <li>@e</li> }</ul>
+            </div>
+        </div>
+    }
+
+    <div class="ym-izgara ym-izgara-4 ct-kpiler">
+        <div class="ym-kart ym-kpi">
+            <div class="ym-kpi-ad">Kurum</div>
+            <div class="ym-kpi-deger">@Model.Kurumlar.Count</div>
+            <div class="ym-kpi-alt">@Model.Kurumlar.Count(k => k.MusteriNolar.Count > 0) tanesinin Ship-to'su var</div>
+        </div>
+        <div class="ym-kart ym-kpi">
+            <div class="ym-kpi-ad">Sözleşme</div>
+            <div class="ym-kpi-deger">@Model.Sozlesmeler.Count</div>
+            <div class="ym-kpi-alt">@kalemSayisi faturalama kalemi</div>
+        </div>
+        <div class="ym-kart ym-kpi">
+            <div class="ym-kpi-ad">Cihaz</div>
+            <div class="ym-kpi-deger">@Model.Cihazlar.Count</div>
+            <div class="ym-kpi-alt">@Model.Cihazlar.Count(c => c.Mulkiyet == CihazMulkiyet.Kira) kiralık · @Model.Cihazlar.Count(c => c.Mulkiyet == CihazMulkiyet.Satis) satış</div>
+        </div>
+        <div class="ym-kart ym-kpi">
+            <div class="ym-kpi-ad">Aylık beklenen</div>
+            <div class="ym-kpi-deger" style="font-size:1.25rem">@CtBicim.Tutarlar(Model.AylikBeklenen)</div>
+            <div class="ym-kpi-alt">bugün geçerli kalemlerin aylık eşdeğeri</div>
+        </div>
+    </div>
+
+    <div class="ct-iki-sutun ct-bolum">
+        <div class="ym-kart">
+            <div class="ym-kart-baslik"><h2>Dosya bilgileri</h2></div>
+            <div class="ym-kart-ic">
+                <dl class="ym-tanim">
+                    <dt>Tedarikçi</dt><dd>@Model.TedarikciAdi</dd>
+                    <dt>Dayanak</dt><dd>@CihazTakipAdlar.Ad(Model.Tur)@(string.IsNullOrEmpty(Model.IhaleNo) ? "" : " · " + Model.IhaleNo)</dd>
+                    <dt>Dönem</dt><dd>@CtBicim.Donem(Model.BaslangicTarihi, Model.BitisTarihi)</dd>
+                    <dt>Kota</dt>
+                    <dd>
+                        @if (Model.KotaID.HasValue)
+                        {
+                            <a asp-area="Finans" asp-controller="Kota" asp-action="Edit" asp-route-id="@Model.KotaID">@Model.KotaAdi</a>
+                        }
+                        else { <span class="ym-soluk">Bağlı değil</span> }
+                    </dd>
+                    <dt>Sorumlu</dt><dd>@(Model.Sorumlu ?? "—")</dd>
+                    @if (!string.IsNullOrEmpty(Model.Aciklama))
+                    {
+                        <dt>Açıklama</dt><dd style="white-space:pre-line">@Model.Aciklama</dd>
+                    }
+                    <dt>Son değişiklik</dt><dd class="ym-soluk">@Model.SonGuncelleme</dd>
+                </dl>
+            </div>
+        </div>
+
+        <div class="ym-kart">
+            <div class="ym-kart-baslik">
+                <h2>Kurumlar</h2>
+                <a class="ym-sag ym-btn ym-btn-kucuk ym-btn-sade" asp-controller="MusteriNo" asp-action="Index" asp-route-tedarikciId="@Model.TedarikciID"><i class="fe fe-link"></i> Ship-to eşleşmeleri</a>
+            </div>
+            @if (Model.Kurumlar.Count == 0)
+            {
+                <div class="ym-bos">Kurum seçilmemiş. <a asp-action="Duzenle" asp-route-id="@Model.TakipDosyasiID">Dosyayı düzenleyip kurum ekleyin.</a></div>
+            }
+            else
+            {
+                <div class="ym-tablo-kap">
+                    <table class="ym-tablo">
+                        <thead><tr><th>Kurum</th><th>Ship-to</th><th class="ym-sayi-h">Cihaz</th><th class="ym-sayi-h">Aylık</th></tr></thead>
+                        <tbody>
+                            @foreach (var k in Model.Kurumlar)
+                            {
+                                <tr>
+                                    <td>@k.Ad</td>
+                                    <td>
+                                        @if (k.MusteriNolar.Count == 0)
+                                        {
+                                            <a class="ct-cip ct-cip-uyari" asp-controller="MusteriNo" asp-action="Index" asp-route-tedarikciId="@Model.TedarikciID" asp-route-hospitalId="@k.HospitalID">tanımla</a>
+                                        }
+                                        else
+                                        {
+                                            <div class="ct-cipler">@foreach (var m in k.MusteriNolar) { <span class="ct-cip ct-mono">@m</span> }</div>
+                                        }
+                                    </td>
+                                    <td class="ym-sayi-h">@k.CihazSayisi</td>
+                                    <td class="ym-sayi-h ct-nowrap">@CtBicim.Tutarlar(k.AylikBeklenen)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="ym-kart ct-bolum">
+        <div class="ym-kart-baslik">
+            <h2>Hastaneler ve cihazlar</h2>
+            <span class="ym-cip">@Model.Kurumlar.Count hastane · @Model.Cihazlar.Count cihaz</span>
+        </div>
+        @if (Model.Kurumlar.Count == 0)
+        {
+            <div class="ym-bos"><i class="fe fe-cpu"></i><div>Önce ihaledeki hastaneleri seçin. <a asp-action="Duzenle" asp-route-id="@Model.TakipDosyasiID">Hastane ekle</a></div></div>
+        }
+        @{
+            var kurumIdler = Model.Kurumlar.Select(k => k.HospitalID).ToHashSet();
+            var bolumler = Model.Kurumlar.Select(k => (Id: (int?)k.HospitalID, k.Ad, Cihazlar: Model.Cihazlar.Where(c => c.HospitalID == k.HospitalID).ToList())).ToList();
+            var disarida = Model.Cihazlar.Where(c => !c.HospitalID.HasValue || !kurumIdler.Contains(c.HospitalID.Value)).ToList();
+            if (disarida.Count > 0) { bolumler.Add((null, "Dosyada olmayan kurumlar", disarida)); }
+        }
+        @foreach (var b in bolumler)
+        {
+            <details class="ct-hastane" id="hastane-@(b.Id?.ToString() ?? "diger")" open="@(b.Cihazlar.Count is > 0 and <= 6)">
+                <summary class="ct-hastane-bas">
+                    <i class="fe fe-chevron-right fk-ok"></i>
+                    <b>@b.Ad</b>
+                    <span class="ym-soluk ct-kucuk">
+                        @if (b.Cihazlar.Count == 0) { <span>cihaz girilmemiş</span> }
+                        else { @string.Join(" · ", b.Cihazlar.GroupBy(c => c.Model).OrderBy(g => g.Key).Select(g => $"{g.Count()} {g.Key}")) }
+                    </span>
+                    @if (b.Id.HasValue)
+                    {
+                        <button type="button" class="fk-sag ym-btn ym-btn-kucuk" data-ct-cihaz-ekle="@b.Id" data-ad="@b.Ad"><i class="fe fe-plus"></i> Cihaz ekle</button>
+                    }
+                </summary>
+                @if (b.Cihazlar.Count > 0)
+                {
+                    <div class="ym-tablo-kap">
+                        <table class="ym-tablo">
+                            <thead><tr><th>Seri no</th><th>Model</th><th>Birim / konum</th><th>Mülkiyet</th><th>Başlangıç</th><th class="ym-sayi-h">Bedel</th></tr></thead>
+                            <tbody>
+                                @foreach (var c in b.Cihazlar.OrderBy(c => c.Model).ThenBy(c => c.SeriNo))
+                                {
+                                    var url = Url.Action("Detay", "Cihaz", new { id = c.CihazID });
+                                    <tr class="ct-satir-link @(c.Aktif ? "" : "ct-pasif")" data-href="@url">
+                                        <td><a href="@url" class="ct-baslik-link ct-mono">@c.SeriNo</a></td>
+                                        <td>@c.Model@if (c.Tur != CihazTuru.Analizor) { <div class="ct-alt">@CihazTakipAdlar.Ad(c.Tur)</div> }</td>
+                                        <td>@(b.Id.HasValue ? c.Konum ?? "—" : $"{c.HastaneAdi} {c.Konum}")</td>
+                                        <td><span class="ct-cip @(c.Mulkiyet == CihazMulkiyet.Kira ? "ct-cip-vurgu" : "")">@Mulkiyet(c.Mulkiyet)</span></td>
+                                        <td class="ct-nowrap">@CtBicim.Tarih(c.YerlesimBaslangic)</td>
+                                        <td class="ym-sayi-h">
+                                            @if (c.PlanKalemSayisi == 0 && c.Mulkiyet == CihazMulkiyet.Kira) { <span class="ct-cip ct-cip-uyari" title="Kiralık cihaz hiçbir sözleşme kalemine bağlı değil">plan yok</span> }
+                                            else { @c.PlanKalemSayisi }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </details>
+        }
+    </div>
+
+    <div class="ym-kart ct-bolum">
+        <div class="ym-kart-baslik">
+            <h2>Sözleşmeler ve faturalama planı</h2>
+            <span class="ym-cip">@Model.Sozlesmeler.Count sözleşme · @kalemSayisi kalem</span>
+            <a class="ym-sag ym-btn ym-btn-kucuk" asp-controller="Sozlesme" asp-action="Yeni" asp-route-dosyaId="@Model.TakipDosyasiID"><i class="fe fe-plus"></i> Sözleşme ekle</a>
+        </div>
+        @if (Model.Sozlesmeler.Count == 0)
+        {
+            <div class="ym-bos">
+                <i class="fe fe-file-text"></i>
+                <div><b>Sözleşme yok</b></div>
+                <div>Abbott proformasını SAP sözleşme numarasıyla ekleyin; kalemler (AOS, kira, yazılım…) faturalama planını oluşturur.</div>
+            </div>
+        }
+        @foreach (var s in Model.Sozlesmeler)
+        {
+            <div class="ct-sozlesme" id="soz-@s.SozlesmeID">
+                <div class="ct-sozlesme-bas">
+                    <i class="fe fe-file-text ym-soluk"></i>
+                    <b>SAP <span class="ct-mono">@s.SapSozlesmeNo</span></b>
+                    @if (!string.IsNullOrEmpty(s.ProformaNo)) { <span class="ym-soluk">Proforma @s.ProformaNo@(s.ProformaTarihi.HasValue ? " · " + CtBicim.Tarih(s.ProformaTarihi) : "")</span> }
+                    <span class="ym-soluk">@CtBicim.Donem(s.BaslangicTarihi, s.BitisTarihi)@(s.VadeGun.HasValue ? $" · vade {s.VadeGun} gün" : "")</span>
+                    @if (s.Dogrulanmadi) { <span class="ct-cip ct-cip-uyari" title="Fiyatlar gelen faturadan alındı; proformayla karşılaştırın">proforma doğrulanmadı</span> }
+                    else if (s.DogrulamaBilgi != null) { <span class="ct-cip ct-cip-ok" title="@s.DogrulamaBilgi">proformayla doğrulandı</span> }
+                    <div class="ct-sag-grup">
+                        @if (s.Dogrulanmadi)
+                        {
+                            <form method="post" asp-controller="Oneri" asp-action="Dogrula" class="ct-sil-form" onsubmit="return confirm('Bu sözleşmenin bütün fiyatlarını proformayla karşılaştırdınız mı?');">
+                                <input type="hidden" name="sozlesmeId" value="@s.SozlesmeID" /><input type="hidden" name="dogrulandi" value="true" />
+                                <button type="submit" class="ym-btn ym-btn-kucuk"><i class="fe fe-check"></i> Proformayı doğrula</button>
+                            </form>
+                        }
+                        <span class="ct-kucuk">Aylık <b>@CtBicim.Tutar(s.AylikBeklenen, s.ParaBirimi)</b></span>
+                        <a class="ym-btn ym-btn-kucuk" asp-controller="Sozlesme" asp-action="Duzenle" asp-route-id="@s.SozlesmeID"><i class="fe fe-edit-2"></i> Düzenle</a>
+                    </div>
+                </div>
+                @if (!string.IsNullOrEmpty(s.Aciklama))
+                {
+                    <div class="ym-kart-ic ym-soluk ct-kucuk" style="padding-top:.5rem;padding-bottom:0">@s.Aciklama</div>
+                }
+                @if (s.Kalemler.Count == 0)
+                {
+                    <div class="ym-bos ct-kucuk" style="padding:1rem">Kalem yok. <a asp-controller="Sozlesme" asp-action="Duzenle" asp-route-id="@s.SozlesmeID">Kalem ekleyin</a> ya da Excel şablonundan yükleyin.</div>
+                }
+                else
+                {
+                    <details class="ct-kalemler" open="@(s.Kalemler.Count <= 6)">
+                    <summary><i class="fe fe-chevron-right fk-ok"></i> <span>@string.Join(" · ", s.Kalemler.GroupBy(k => (k.MalzemeKodu, k.BirimTutar)).Select(g => $"{g.Count()} × {g.Key.MalzemeKodu ?? g.First().Tanim} {CtBicim.Tutar(g.Key.BirimTutar)}"))</span></summary>
+                    <div class="ym-tablo-kap">
+                        <table class="ym-tablo">
+                            <thead>
+                                <tr>
+                                    <th style="width:2.5rem">#</th>
+                                    <th>Kalem</th>
+                                    <th>Kurum</th>
+                                    <th>Cihaz</th>
+                                    <th>Sıklık</th>
+                                    <th class="ym-sayi-h">Dönem tutarı</th>
+                                    <th class="ym-sayi-h">Aylık eşdeğer</th>
+                                    <th>Geçerlilik</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var k in s.Kalemler)
+                                {
+                                    <tr class="@(k.Gecmis ? "ct-gecmis" : "")">
+                                        <td class="ym-soluk">@k.Sira</td>
+                                        <td>
+                                            <div>@k.Tanim</div>
+                                            <div class="ct-alt">
+                                                @CihazTakipAdlar.Ad(k.BedelTuru)
+                                                @if (!string.IsNullOrEmpty(k.MalzemeKodu)) { <span> · <span class="ct-mono">@k.MalzemeKodu</span></span> }
+                                                @if (k.Miktar != 1) { <span> · @k.Miktar.ToString("0.##", CtBicim.TR) × @CtBicim.Tutar(k.BirimTutar)</span> }
+                                            </div>
+                                        </td>
+                                        <td>@(k.HastaneAdi ?? "—")</td>
+                                        <td>
+                                            @if (k.CihazID.HasValue)
+                                            {
+                                                <a asp-controller="Cihaz" asp-action="Detay" asp-route-id="@k.CihazID" class="ct-mono">@k.CihazSeri</a>
+                                                <div class="ct-alt">@k.CihazModel</div>
+                                            }
+                                            else { <span class="ym-soluk">—</span> }
+                                        </td>
+                                        <td class="ct-nowrap">@CihazTakipAdlar.Ad(k.Siklik)</td>
+                                        <td class="ym-sayi-h ct-nowrap"><b>@CtBicim.Tutar(k.DonemTutari, s.ParaBirimi)</b></td>
+                                        <td class="ym-sayi-h ct-nowrap">@(k.Siklik == FaturaSikligi.TekSefer ? "—" : CtBicim.Tutar(k.AylikEsdeger, s.ParaBirimi))</td>
+                                        <td class="ct-nowrap">
+                                            @CtBicim.Donem(k.Baslangic, k.Bitis)
+                                            @if (k.Gecmis) { <div><span class="ct-cip">sona erdi</span></div> }
+                                            else if (k.Gelecek) { <div><span class="ct-cip ct-cip-vurgu">başlamadı</span></div> }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    </details>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="ym-kart ct-bolum">
+        <div class="ym-kart-baslik">
+            <h2>Beklenen faturalar</h2>
+            <span class="ym-soluk ct-kucuk">@CtBicim.Ay(Model.TakvimBaslangic) – @CtBicim.Ay(Model.TakvimBaslangic.AddMonths(11)) · KDV hariç</span>
+            <div class="ym-sag ct-takvim-nav">
+                <a class="ym-btn ym-btn-kucuk ym-btn-sade" asp-route-id="@Model.TakipDosyasiID" asp-route-ay="@CtBicim.AyAnahtar(onceki)" title="Önceki 12 ay"><i class="fe fe-chevron-left"></i></a>
+                @if (Model.TakvimBaslangic != buAy)
+                {
+                    <a class="ym-btn ym-btn-kucuk ym-btn-sade" asp-route-id="@Model.TakipDosyasiID">Bu aydan başla</a>
+                }
+                <a class="ym-btn ym-btn-kucuk ym-btn-sade" asp-route-id="@Model.TakipDosyasiID" asp-route-ay="@CtBicim.AyAnahtar(sonraki)" title="Sonraki 12 ay"><i class="fe fe-chevron-right"></i></a>
+            </div>
+        </div>
+        <partial name="_BeklenenTablo" model="Model.Takvim" />
+    </div>
+
+    <form method="post" asp-action="Sil" asp-route-id="@Model.TakipDosyasiID" class="ct-sil-form"
+          onsubmit="return confirm('Bu dosya, sözleşmeleri ve faturalama planı silinecek. Cihazlar ve yerleşimleri silinmez. Devam edilsin mi?');">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="ym-btn ym-btn-sade ym-btn-kucuk ct-tehlike-btn"><i class="fe fe-trash-2"></i> Dosyayı sil</button>
+    </form>
+</div>
+
+<dialog class="ym-dialog" id="cihazDialog">
+    <form method="post" asp-action="CihazEkle">
+        <input type="hidden" name="TakipDosyasiID" value="@Model.TakipDosyasiID" />
+        <input type="hidden" name="HospitalID" id="cdKurum" />
+        <div class="ct-dialog-bas"><h3 id="cdBaslik">Cihaz ekle</h3><button type="button" class="ct-ikon-btn" data-ct-dialog-kapat aria-label="Kapat"><i class="fe fe-x"></i></button></div>
+        <div class="ct-dialog-ic">
+            <div class="ym-alan"><label class="ct-zorunlu" for="cdModel">Model</label><input id="cdModel" name="Model" class="ym-girdi" maxlength="150" required list="cdModeller" placeholder="ör. Alinity c" />
+                <datalist id="cdModeller">@foreach (var m in new[] { "Alinity c", "Alinity i", "ARCHITECT c8000", "ARCHITECT c4000", "ARCHITECT i1000SR", "ARCHITECT i2000SR", "CELL-DYN Ruby" }.Concat(Model.Cihazlar.Select(c => c.Model)).Distinct()) { <option value="@m"></option> }</datalist></div>
+            <div class="ym-alan"><label class="ct-zorunlu" for="cdSeri">Seri numaraları</label><textarea id="cdSeri" name="Seriler" class="ym-girdi ct-mono" rows="4" required placeholder="Her satıra bir seri no"></textarea><div class="ym-ipucu">Aynı modelden birden çok cihazı birlikte ekleyebilirsiniz.</div></div>
+            <div class="ct-form-izgara">
+                <div class="ym-alan"><label for="cdMulk">Mülkiyet</label><select id="cdMulk" name="Mulkiyet" class="ym-girdi">@foreach (var m in Enum.GetValues<CihazMulkiyet>()) { <option value="@((int)m)">@CihazTakipAdlar.Ad(m)</option> }</select></div>
+                <div class="ym-alan"><label for="cdBirim">Birim</label><partial name="_BirimSecimi" model='(Model.Birimler, "cdBirim", "cdKurum", (int?)null)' /></div>
+                <div class="ym-alan"><label for="cdBas">Kurulum tarihi</label><input id="cdBas" type="date" name="BaslangicTarihi" class="ym-girdi" value="@CtBicim.Girdi(Model.BaslangicTarihi ?? DateTime.Today)" /></div>
+            </div>
+            <input type="hidden" name="Tur" value="1" />
+        </div>
+        <div class="ct-dialog-alt"><button type="button" class="ym-btn ym-btn-sade" data-ct-dialog-kapat>Vazgeç</button><button type="submit" class="ym-btn ym-btn-ana">Ekle</button></div>
+    </form>
+</dialog>

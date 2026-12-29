@@ -1,0 +1,167 @@
+@model CtCihazListeVm
+@{
+    ViewData["Title"] = "Cihazlar";
+    var varsayilanTedarikci = Model.TedarikciID ?? Model.Tedarikciler.FirstOrDefault()?.Id;
+}
+
+@section Scripts {
+    <script src="~/js/cihaz-takip.js" asp-append-version="true"></script>
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <h1>Cihazlar</h1>
+            <p>Seri numarasıyla cihazlar ve şu an hangi kurumda, hangi statüde durdukları. Faturadaki seri no bu listeyle eşleşir.</p>
+        </div>
+        <div class="ym-ust-sag">
+            <button type="button" class="ym-btn" data-ct-dialog-ac="#excelDialog"><i class="fe fe-upload"></i> Excel'den yükle</button>
+            <a class="ym-btn ym-btn-ana" asp-action="Yeni"><i class="fe fe-plus"></i> Yeni cihaz</a>
+        </div>
+    </div>
+
+    <div class="ym-izgara ym-izgara-4 ct-kpiler">
+        <div class="ym-kart ym-kpi">
+            <div class="ym-kpi-ad">Aktif cihaz</div>
+            <div class="ym-kpi-deger">@Model.Toplam</div>
+            <div class="ym-kpi-alt">@(Model.Toplam - Model.Bosta) tanesi bir kurumda</div>
+        </div>
+        <div class="ym-kart ym-kpi">
+            <div class="ym-kpi-ad">Kiralık (RENT)</div>
+            <div class="ym-kpi-deger">@Model.Kira</div>
+            <div class="ym-kpi-alt">@Model.Satis satış (SOLD)</div>
+        </div>
+        <div class="ym-kart ym-kpi @(Model.PlansizKira > 0 ? "ym-uyari-kart" : "")">
+            <div class="ym-kpi-ad">Planı olmayan kiralık</div>
+            <div class="ym-kpi-deger">@Model.PlansizKira</div>
+            <div class="ym-kpi-alt">hiçbir sözleşme kalemine bağlı değil</div>
+        </div>
+        <div class="ym-kart ym-kpi @(Model.Bosta > 0 ? "ym-uyari-kart" : "")">
+            <div class="ym-kpi-ad">Kurumsuz</div>
+            <div class="ym-kpi-deger">@Model.Bosta</div>
+            <div class="ym-kpi-alt">açık yerleşimi yok (depoda / iade)</div>
+        </div>
+    </div>
+
+    <div class="ym-kart">
+        <form method="get" class="ym-arac">
+            <div class="ym-ara">
+                <i class="fe fe-search"></i>
+                <input type="search" class="ym-girdi" placeholder="Seri no, model, kurum ara…" data-ct-ara="#cihazTablo" autocomplete="off" />
+            </div>
+            <select name="tedarikciId" class="ym-girdi" data-ct-oto aria-label="Tedarikçi">
+                <option value="">Tüm tedarikçiler</option>
+                @foreach (var t in Model.Tedarikciler)
+                {
+                    <option value="@t.Id" selected="@(t.Id == Model.TedarikciID)">@t.Ad</option>
+                }
+            </select>
+            <select name="hospitalId" class="ym-girdi" data-ct-oto aria-label="Kurum">
+                <option value="">Tüm kurumlar</option>
+                @foreach (var h in Model.Hastaneler)
+                {
+                    <option value="@h.Id" selected="@(h.Id == Model.HospitalID)">@h.Ad</option>
+                }
+            </select>
+        </form>
+
+        @if (Model.Cihazlar.Count == 0)
+        {
+            <div class="ym-bos">
+                <i class="fe fe-cpu"></i>
+                <div><b>Cihaz yok</b></div>
+                <div>Abbott'tan gelen seri listesini şablona yapıştırıp toplu yükleyebilir ya da tek tek ekleyebilirsiniz.</div>
+                <div style="margin-top:1rem;display:flex;gap:.5rem;justify-content:center">
+                    <a class="ym-btn" asp-action="Sablon"><i class="fe fe-download"></i> Şablonu indir</a>
+                    <button type="button" class="ym-btn ym-btn-ana" data-ct-dialog-ac="#excelDialog"><i class="fe fe-upload"></i> Excel'den yükle</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo" id="cihazTablo">
+                    <thead>
+                        <tr>
+                            <th>Seri no</th>
+                            <th>Model</th>
+                            <th>Kurum</th>
+                            <th>Mülkiyet</th>
+                            <th>Başlangıç</th>
+                            <th>Takip dosyası</th>
+                            <th class="ym-sayi-h">Plan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in Model.Cihazlar)
+                        {
+                            var url = Url.Action("Detay", new { id = c.CihazID });
+                            var ara = $"{c.SeriNo} {c.Model} {c.MalzemeKodu} {c.HastaneAdi} {c.Konum} {c.DosyaAdi}".ToLower(CtBicim.TR);
+                            <tr class="ct-satir-link @(c.Aktif ? "" : "ct-pasif")" data-href="@url" data-ara="@ara">
+                                <td>
+                                    <a href="@url" class="ct-baslik-link ct-mono">@c.SeriNo</a>
+                                    @if (!c.Aktif) { <div><span class="ct-cip">pasif</span></div> }
+                                </td>
+                                <td>@c.Model<div class="ct-alt">@CihazTakipAdlar.Ad(c.Tur)@(string.IsNullOrEmpty(c.MalzemeKodu) ? "" : " · " + c.MalzemeKodu) · @c.TedarikciAdi</div></td>
+                                <td>
+                                    @if (c.HospitalID.HasValue)
+                                    {
+                                        @c.HastaneAdi
+                                        @if (!string.IsNullOrEmpty(c.Konum)) { <div class="ct-alt">@c.Konum</div> }
+                                    }
+                                    else { <span class="ct-cip ct-cip-uyari">kurumsuz</span> }
+                                </td>
+                                <td>@if (c.Mulkiyet.HasValue) { <span class="ct-cip @(c.Mulkiyet == CihazMulkiyet.Kira ? "ct-cip-vurgu" : "")">@CihazTakipAdlar.KisaAd(c.Mulkiyet.Value)</span> } else { <span class="ym-soluk">—</span> }</td>
+                                <td class="ct-nowrap">@CtBicim.Tarih(c.YerlesimBaslangic)</td>
+                                <td>@(c.DosyaAdi ?? "—")</td>
+                                <td class="ym-sayi-h">
+                                    @if (c.PlanKalemSayisi == 0 && c.Mulkiyet == CihazMulkiyet.Kira && c.Aktif)
+                                    {
+                                        <span class="ct-cip ct-cip-uyari" title="Kiralık cihaz hiçbir sözleşme kalemine bağlı değil">yok</span>
+                                    }
+                                    else { @c.PlanKalemSayisi }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="ym-bos" data-ct-bos hidden>Aramaya uyan cihaz yok.</div>
+            </div>
+        }
+    </div>
+</div>
+
+<dialog class="ym-dialog" id="excelDialog">
+    <form method="post" asp-action="ExcelYukle" enctype="multipart/form-data">
+        @Html.AntiForgeryToken()
+        <div class="ct-dialog-bas">
+            <h3><i class="fe fe-upload"></i> Cihaz listesini Excel'den yükle</h3>
+            <button type="button" class="ct-ikon-btn" data-ct-dialog-kapat aria-label="Kapat"><i class="fe fe-x"></i></button>
+        </div>
+        <div class="ct-dialog-ic">
+            <p class="ym-soluk ct-kucuk" style="margin-top:0">
+                Seri No ve Model zorunlu. Kurum, <b>Hastane</b> adından ya da <b>Ship-to</b> numarasından bulunur.
+                Kayıtlı seri tekrar gelirse güncellenir; kurumu değiştiyse eski yerleşim kapatılıp yenisi açılır.
+                Bir satırda bile hata varsa hiçbir şey kaydedilmez.
+            </p>
+            <div class="ym-alan">
+                <label for="excelTed">Tedarikçi</label>
+                <select id="excelTed" name="tedarikciId" class="ym-girdi">
+                    @foreach (var t in Model.Tedarikciler)
+                    {
+                        <option value="@t.Id" selected="@(t.Id == varsayilanTedarikci)">@t.Ad</option>
+                    }
+                </select>
+            </div>
+            <div class="ym-alan">
+                <label for="excelDosya">Excel dosyası (.xlsx)</label>
+                <input id="excelDosya" type="file" name="dosya" accept=".xlsx,.xlsm" class="ym-girdi" data-ct-dosya required />
+            </div>
+            <a asp-action="Sablon" class="ct-kucuk"><i class="fe fe-download"></i> Şablonu indir</a>
+        </div>
+        <div class="ct-dialog-alt">
+            <button type="button" class="ym-btn ym-btn-sade" data-ct-dialog-kapat>Vazgeç</button>
+            <button type="submit" class="ym-btn ym-btn-ana" data-ct-excel-btn disabled><i class="fe fe-upload"></i> Yükle</button>
+        </div>
+    </form>
+</dialog>

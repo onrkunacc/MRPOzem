@@ -78,6 +78,7 @@ namespace CRMOzem.Core.Yetki
             new() { Anahtar = "lojistik",   Baslik = "Lojistik",            Ikon = "fe-truck" },
             new() { Anahtar = "istatistik", Baslik = "İstatistik",          Ikon = "fe-bar-chart-2" },
             new() { Anahtar = "kota",       Baslik = "Kota Takip",          Ikon = "fe-pie-chart" },
+            new() { Anahtar = "cihaz",      Baslik = "Cihaz Takip",         Ikon = "fe-cpu" },
             new() { Anahtar = "fiyat",      Baslik = "Birim Fiyat",         Ikon = "fe-percent" },
             new() { Anahtar = "ihale",      Baslik = "İhale",               Ikon = "fe-briefcase" },
             new() { Anahtar = "muhasebe",   Baslik = "Muhasebe",            Ikon = "fe-credit-card" },
@@ -266,6 +267,40 @@ namespace CRMOzem.Core.Yetki
                 Anahtar = "kota.tedarikci", Modul = "kota", Baslik = "Tedarikçiler", Ikon = "fe-package",
                 Kapsam = new[] { new SayfaKapsami("Finans", "Tedarikci") },
                 Baglantilar = new[] { new SayfaBaglantisi("Tedarikçiler", "Finans", "Tedarikci", "Index") },
+                VarsayilanRoller = R("KotaTakip") },
+
+            // ── Cihaz Takip ──────────────────────────────────────
+            new() {
+                Anahtar = "cihaz.dosya", Modul = "cihaz", Baslik = "Takip Dosyaları", Ikon = "fe-folder",
+                Aciklama = "Tedarikçi cihaz dosyaları, kurumlar, sözleşmeler ve faturalama planı kalemleri",
+                Kapsam = new[] { new SayfaKapsami("CihazTakip", "Dosya"), new SayfaKapsami("CihazTakip", "Sozlesme") },
+                Baglantilar = new[] { new SayfaBaglantisi("Takip Dosyaları", "CihazTakip", "Dosya", "Index") },
+                VarsayilanRoller = R("KotaTakip") },
+            new() {
+                Anahtar = "cihaz.cihaz", Modul = "cihaz", Baslik = "Cihazlar", Ikon = "fe-cpu",
+                Aciklama = "Seri numaralı cihazlar ve kurum yerleşimleri",
+                Kapsam = new[] { new SayfaKapsami("CihazTakip", "Cihaz") },
+                Baglantilar = new[] { new SayfaBaglantisi("Cihazlar", "CihazTakip", "Cihaz", "Index") },
+                VarsayilanRoller = R("KotaTakip") },
+            new() {
+                Anahtar = "cihaz.fatura", Modul = "cihaz", Baslik = "Fatura Kontrol", Ikon = "fe-check-square",
+                Aciklama = "Tedarikçi faturalarını yükleme, faturadan tanım çıkarma, aylık kontrol ve ay kapanışı",
+                Kapsam = new[] { new SayfaKapsami("CihazTakip", "Fatura"), new SayfaKapsami("CihazTakip", "Oneri") },
+                Baglantilar = new[] {
+                    new SayfaBaglantisi("Fatura Kontrol", "CihazTakip", "Fatura", "Index"),
+                    new SayfaBaglantisi("Tanım Önerileri", "CihazTakip", "Oneri", "Index") },
+                VarsayilanRoller = R("KotaTakip") },
+            new() {
+                Anahtar = "cihaz.plan", Modul = "cihaz", Baslik = "Faturalama Planı", Ikon = "fe-calendar",
+                Aciklama = "Ay ay beklenen tedarikçi faturaları",
+                Kapsam = new[] { new SayfaKapsami("CihazTakip", "Plan") },
+                Baglantilar = new[] { new SayfaBaglantisi("Faturalama Planı", "CihazTakip", "Plan", "Index") },
+                VarsayilanRoller = R("KotaTakip") },
+            new() {
+                Anahtar = "cihaz.musterino", Modul = "cihaz", Baslik = "Müşteri No Eşleşmeleri", Ikon = "fe-link",
+                Aciklama = "Tedarikçi müşteri numarası (Abbott Ship-to) ↔ hastane",
+                Kapsam = new[] { new SayfaKapsami("CihazTakip", "MusteriNo") },
+                Baglantilar = new[] { new SayfaBaglantisi("Müşteri No (Ship-to)", "CihazTakip", "MusteriNo", "Index") },
                 VarsayilanRoller = R("KotaTakip") },
             new() {
                 Anahtar = "fiyat.birimfiyat", Modul = "fiyat", Baslik = "Birim Fiyat Karşılaştırma", Ikon = "fe-percent",

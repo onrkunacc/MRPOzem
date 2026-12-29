@@ -1,0 +1,130 @@
+@model MusteriNoListeVm
+@{
+    ViewData["Title"] = "Müşteri No Eşleşmeleri";
+    var duzenleme = Model.Form.TedarikciMusteriNoID > 0;
+}
+
+@section Scripts {
+    <script src="~/js/cihaz-takip.js" asp-append-version="true"></script>
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <h1>Müşteri No Eşleşmeleri</h1>
+            <p>Tedarikçinin müşteri numarası (Abbott <b>Ship-to</b>) hangi hastane? Mikro'daki sorumluluk merkezi kodu da aynı numaradır; gelen faturalar kuruma bu tabloyla bağlanır.</p>
+        </div>
+    </div>
+
+    @if (Model.Hatalar.Count > 0)
+    {
+        <div class="ym-bildirim ym-bildirim-hata">
+            <i class="fe fe-alert-circle"></i>
+            <div><b>Kaydedilemedi.</b><ul class="ct-uyari-liste">@foreach (var h in Model.Hatalar) { <li>@h</li> }</ul></div>
+        </div>
+    }
+
+    <div class="ym-kart ct-bolum">
+        <div class="ym-kart-baslik"><h2 data-ct-mn-baslik>@(duzenleme ? "Eşleşmeyi düzenle — " + Model.Form.MusteriNo : "Müşteri numarası ekle")</h2></div>
+        <form method="post" asp-action="Kaydet" class="ym-kart-ic ct-form-izgara" data-ct-mn-form novalidate>
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="listeTedarikciId" value="@Model.TedarikciID" />
+            <input type="hidden" name="form.TedarikciMusteriNoID" value="@Model.Form.TedarikciMusteriNoID" />
+            <div class="ym-alan">
+                <label for="mnTed">Tedarikçi</label>
+                <select id="mnTed" name="form.TedarikciID" class="ym-girdi">
+                    @foreach (var t in Model.Tedarikciler)
+                    {
+                        <option value="@t.Id" selected="@(t.Id == Model.Form.TedarikciID)">@t.Ad</option>
+                    }
+                </select>
+            </div>
+            <div class="ym-alan">
+                <label class="ct-zorunlu" for="mnNo">Müşteri no (Ship-to)</label>
+                <input id="mnNo" name="form.MusteriNo" class="ym-girdi ct-mono" maxlength="30" value="@Model.Form.MusteriNo" placeholder="ör. 0057127733" autocomplete="off" />
+                <div class="ym-ipucu">Baştaki sıfırlar olsa da olmasa da aynı numara sayılır.</div>
+            </div>
+            <div class="ym-alan">
+                <label for="mnAd">Tedarikçideki adı</label>
+                <input id="mnAd" name="form.Ad" class="ym-girdi" maxlength="250" value="@Model.Form.Ad" placeholder="Faturadaki Ship-to adı" />
+            </div>
+            <div class="ym-alan ct-genis">
+                <label for="mnHastane">Hastane</label>
+                <select id="mnHastane" name="form.HospitalID" class="ym-girdi">
+                    <option value="">— Henüz bağlanmadı —</option>
+                    @foreach (var h in Model.Hastaneler)
+                    {
+                        <option value="@h.Id" selected="@(h.Id == Model.Form.HospitalID)">@h.Ad</option>
+                    }
+                </select>
+            </div>
+            <div class="ym-alan">
+                <label for="mnAc">Not</label>
+                <input id="mnAc" name="form.Aciklama" class="ym-girdi" maxlength="500" value="@Model.Form.Aciklama" />
+            </div>
+            <div class="ct-tam" style="display:flex;gap:.5rem;justify-content:flex-end">
+                <button type="button" class="ym-btn ym-btn-sade" data-ct-mn-vazgec @(duzenleme ? "" : "hidden")>Vazgeç</button>
+                <button type="submit" class="ym-btn ym-btn-ana"><i class="fe fe-check"></i> Kaydet</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="ym-kart">
+        <form method="get" class="ym-arac">
+            <div class="ym-ara">
+                <i class="fe fe-search"></i>
+                <input type="search" class="ym-girdi" placeholder="Numara, ad, hastane ara…" data-ct-ara="#mnTablo" autocomplete="off" />
+            </div>
+            <select name="tedarikciId" class="ym-girdi" data-ct-oto aria-label="Tedarikçi">
+                <option value="">Tüm tedarikçiler</option>
+                @foreach (var t in Model.Tedarikciler)
+                {
+                    <option value="@t.Id" selected="@(t.Id == Model.TedarikciID)">@t.Ad</option>
+                }
+            </select>
+            @if (Model.Bagsiz > 0)
+            {
+                <span class="ct-cip ct-cip-uyari" style="margin-left:auto">@Model.Bagsiz numara hastaneye bağlı değil</span>
+            }
+        </form>
+        @if (Model.Satirlar.Count == 0)
+        {
+            <div class="ym-bos">
+                <i class="fe fe-link"></i>
+                <div>Henüz müşteri numarası yok. Faturadaki "Ship to Customer #" numarasını yukarıdan ekleyin.</div>
+            </div>
+        }
+        else
+        {
+            <div class="ym-tablo-kap">
+                <table class="ym-tablo" id="mnTablo">
+                    <thead><tr><th>Müşteri no</th><th>Tedarikçideki adı</th><th>Hastane</th><th class="ym-sayi-h">Açık dosya</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var s in Model.Satirlar)
+                        {
+                            <tr data-ara="@($"{s.MusteriNo} {s.Ad} {s.HastaneAdi} {s.TedarikciAdi}".ToLower(CtBicim.TR))">
+                                <td><span class="ct-mono"><b>@s.MusteriNo</b></span><div class="ct-alt">@s.TedarikciAdi</div></td>
+                                <td>@(s.Ad ?? "—")@if (!string.IsNullOrEmpty(s.Aciklama)) { <div class="ct-alt">@s.Aciklama</div> }</td>
+                                <td>@if (s.HospitalID.HasValue) { @s.HastaneAdi } else { <span class="ct-cip ct-cip-uyari">bağlanmadı</span> }</td>
+                                <td class="ym-sayi-h">@s.DosyaSayisi</td>
+                                <td class="ct-sag">
+                                    <button type="button" class="ym-btn ym-btn-kucuk ym-btn-sade" data-ct-mn-duzenle
+                                            data-id="@s.TedarikciMusteriNoID" data-tedarikci="@s.TedarikciID" data-no="@s.MusteriNo"
+                                            data-ad="@s.Ad" data-hastane="@s.HospitalID" data-aciklama="@s.Aciklama">
+                                        <i class="fe fe-edit-2"></i> Düzenle
+                                    </button>
+                                    <form method="post" asp-action="Sil" asp-route-id="@s.TedarikciMusteriNoID" asp-route-listeTedarikciId="@Model.TedarikciID" class="ct-sil-form"
+                                          onsubmit="return confirm('@s.MusteriNo numaralı eşleşme silinsin mi?');">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="ct-ikon-btn ct-sil" title="Sil"><i class="fe fe-trash-2"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="ym-bos" data-ct-bos hidden>Aramaya uyan kayıt yok.</div>
+            </div>
+        }
+    </div>
+</div>

@@ -1,0 +1,145 @@
+@model CtCihazFormVm
+@{
+    ViewData["Title"] = Model.Yeni ? "Yeni Cihaz" : "Cihazı Düzenle";
+}
+
+@section Scripts {
+    <script src="~/js/cihaz-takip.js" asp-append-version="true"></script>
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            @if (Model.Yeni)
+            {
+                <a class="ym-geri" asp-action="Index"><i class="fe fe-arrow-left"></i> Cihazlar</a>
+            }
+            else
+            {
+                <a class="ym-geri" asp-action="Detay" asp-route-id="@Model.CihazID"><i class="fe fe-arrow-left"></i> Cihaza dön</a>
+            }
+            <h1>@(Model.Yeni ? "Yeni cihaz" : "Cihazı düzenle — " + Model.SeriNo)</h1>
+            <p>Seri numarası faturadaki cihaz açıklamasının son parçasıyla eşleşir (ör. "…Alinity c <b>AC01234</b>").</p>
+        </div>
+    </div>
+
+    @if (Model.Hatalar.Count > 0)
+    {
+        <div class="ym-bildirim ym-bildirim-hata">
+            <i class="fe fe-alert-circle"></i>
+            <div><b>Kaydedilemedi.</b><ul class="ct-uyari-liste">@foreach (var h in Model.Hatalar) { <li>@h</li> }</ul></div>
+        </div>
+    }
+
+    <form method="post" asp-action="Kaydet" novalidate>
+        @Html.AntiForgeryToken()
+        @if (!Model.Yeni) { <input type="hidden" name="CihazID" value="@Model.CihazID" /> }
+
+        <div class="ym-kart ct-bolum">
+            <div class="ym-kart-baslik"><h2>Cihaz</h2></div>
+            <div class="ym-kart-ic ct-form-izgara">
+                <div class="ym-alan">
+                    <label class="ct-zorunlu" for="seri">Seri no</label>
+                    <input id="seri" name="SeriNo" class="ym-girdi ct-mono" maxlength="60" value="@Model.SeriNo" autocomplete="off" />
+                </div>
+                <div class="ym-alan">
+                    <label class="ct-zorunlu" for="model">Model</label>
+                    <input id="model" name="Model" class="ym-girdi" maxlength="150" value="@Model.Model" placeholder="ör. Alinity c, ARCHITECT c8000" />
+                </div>
+                <div class="ym-alan">
+                    <label for="ted">Tedarikçi</label>
+                    <select id="ted" name="TedarikciID" class="ym-girdi">
+                        @foreach (var t in Model.Tedarikciler)
+                        {
+                            <option value="@t.Id" selected="@(t.Id == Model.TedarikciID)">@t.Ad</option>
+                        }
+                    </select>
+                </div>
+                <div class="ym-alan">
+                    <label for="tur">Tür</label>
+                    <select id="tur" name="Tur" class="ym-girdi">
+                        @foreach (var t in Enum.GetValues<CihazTuru>())
+                        {
+                            <option value="@((int)t)" selected="@(t == Model.Tur)">@CihazTakipAdlar.Ad(t)</option>
+                        }
+                    </select>
+                </div>
+                <div class="ym-alan">
+                    <label for="mal">Malzeme kodu</label>
+                    <input id="mal" name="MalzemeKodu" class="ym-girdi ct-mono" maxlength="40" value="@Model.MalzemeKodu" />
+                </div>
+                <div class="ym-alan" style="display:flex;align-items:flex-end">
+                    <label style="display:flex;gap:.45rem;align-items:center;margin:0 0 .55rem">
+                        <input type="checkbox" name="Aktif" value="true" checked="@Model.Aktif" /> Aktif
+                    </label>
+                    <input type="hidden" name="Aktif" value="false" />
+                </div>
+                <div class="ym-alan ct-tam">
+                    <label for="aciklama">Açıklama</label>
+                    <input id="aciklama" name="Aciklama" class="ym-girdi" maxlength="500" value="@Model.Aciklama" />
+                </div>
+            </div>
+        </div>
+
+        @if (Model.Yeni)
+        {
+            <div class="ym-kart ct-bolum">
+                <div class="ym-kart-baslik">
+                    <h2>Kurum</h2>
+                    <span class="ym-soluk ct-kucuk">isteğe bağlı — sonra da yerleştirebilirsiniz</span>
+                </div>
+                <div class="ym-kart-ic ct-form-izgara">
+                    <div class="ym-alan ct-genis">
+                        <label for="kurum">Kurum</label>
+                        <select id="kurum" name="HospitalID" class="ym-girdi">
+                            <option value="">— Kurumsuz (depoda) —</option>
+                            @foreach (var h in Model.Hastaneler)
+                            {
+                                <option value="@h.Id" selected="@(h.Id == Model.HospitalID)">@h.Ad</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="ym-alan">
+                        <label for="mulk">Mülkiyet</label>
+                        <select id="mulk" name="Mulkiyet" class="ym-girdi">
+                            @foreach (var m in Enum.GetValues<CihazMulkiyet>())
+                            {
+                                <option value="@((int)m)" selected="@(m == Model.Mulkiyet)">@CihazTakipAdlar.Ad(m)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="ym-alan">
+                        <label for="bas">Başlangıç</label>
+                        <input id="bas" type="date" name="BaslangicTarihi" class="ym-girdi" value="@CtBicim.Girdi(Model.BaslangicTarihi)" />
+                    </div>
+                    <div class="ym-alan">
+                        <label for="birim">Birim</label>
+                        <partial name="_BirimSecimi" model='(Model.Birimler, "birim", "kurum", Model.BirimId)' />
+                    </div>
+                    <div class="ym-alan">
+                        <label for="konum">Konum ayrıntısı <span class="ym-soluk">(isteğe bağlı)</span></label>
+                        <input id="konum" name="Konum" class="ym-girdi" maxlength="150" value="@Model.Konum" placeholder="ör. Acil lab., 2. kat" />
+                    </div>
+                    <div class="ym-alan">
+                        <label for="dosya">Takip dosyası <span class="ym-soluk">(isteğe bağlı)</span></label>
+                        <select id="dosya" name="TakipDosyasiID" class="ym-girdi">
+                            <option value="">—</option>
+                            @foreach (var d in Model.Dosyalar)
+                            {
+                                <option value="@d.Id" selected="@(d.Id == Model.TakipDosyasiID)">@d.Ad</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <div class="ym-kart ym-yapiskan-alt">
+            <span class="ym-soluk ct-kucuk">@(Model.Yeni ? "" : "Kurum değişikliği için cihaz sayfasındaki \"Kuruma yerleştir\" bölümünü kullanın.")</span>
+            <div class="ym-sag">
+                <a class="ym-btn ym-btn-sade" href="@(Model.Yeni ? Url.Action("Index") : Url.Action("Detay", new { id = Model.CihazID }))">Vazgeç</a>
+                <button type="submit" class="ym-btn ym-btn-ana"><i class="fe fe-check"></i> Kaydet</button>
+            </div>
+        </div>
+    </form>
+</div>

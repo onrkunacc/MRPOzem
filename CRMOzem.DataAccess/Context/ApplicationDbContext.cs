@@ -11,6 +11,21 @@ namespace CRMOzem.DataAccess.Context
         public DbSet<ExpenseReport> ExpenseReports { get; set; }
         public DbSet<ExpenseDetail> ExpenseDetails { get; set; }
         public DbSet<MasrafKategori> MasrafKategorileri { get; set; }
+
+        // Cihaz Takip — takip dosyası, cihaz, sözleşme, faturalama planı
+        public DbSet<TakipDosyasi> TakipDosyalari { get; set; } = null!;
+        public DbSet<TakipDosyasiKurum> TakipDosyasiKurumlari { get; set; } = null!;
+        public DbSet<TedarikciMusteriNo> TedarikciMusteriNolari { get; set; } = null!;
+        public DbSet<Cihaz> Cihazlar { get; set; } = null!;
+        public DbSet<CihazYerlesim> CihazYerlesimleri { get; set; } = null!;
+        public DbSet<Sozlesme> Sozlesmeler { get; set; } = null!;
+        public DbSet<SozlesmeKalem> SozlesmeKalemleri { get; set; } = null!;
+        // Cihaz Takip — gelen faturalar ve aylık kontrol
+        public DbSet<GelenFatura> GelenFaturalar { get; set; } = null!;
+        public DbSet<GelenFaturaSatir> GelenFaturaSatirlari { get; set; } = null!;
+        public DbSet<TedarikciMalzeme> TedarikciMalzemeleri { get; set; } = null!;
+        public DbSet<BeklenenKalemKarar> BeklenenKalemKararlari { get; set; } = null!;
+        public DbSet<FaturaKontrolDonem> FaturaKontrolDonemleri { get; set; } = null!;
         public DbSet<Cariler> Carilers { get; set; }
         public DbSet<CariGruplari> CariGruplaris { get; set; }
         public DbSet<Invoices> Invoices { get; set; }
@@ -587,6 +602,121 @@ namespace CRMOzem.DataAccess.Context
                 e.HasKey(x => x.HastaneIhaleKalemID);
                 e.HasIndex(x => new { x.HastaneIhaleID, x.SutAnahtar }).IsUnique();   // bir ihalede bir SUT kodu bir kez
                 e.HasOne(x => x.HastaneIhale).WithMany(h => h.Kalemler).HasForeignKey(x => x.HastaneIhaleID).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // ═══════════════════════════════════════════════
+            // CİHAZ TAKİP
+            // ═══════════════════════════════════════════════
+            builder.Entity<TakipDosyasi>(e =>
+            {
+                e.ToTable("TakipDosyalari", "ozem");
+                e.HasKey(x => x.TakipDosyasiID);
+                e.HasIndex(x => new { x.TedarikciID, x.Durum });
+                e.HasOne(x => x.Tedarikci).WithMany().HasForeignKey(x => x.TedarikciID).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.Kota).WithMany().HasForeignKey(x => x.KotaID).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            builder.Entity<TakipDosyasiKurum>(e =>
+            {
+                e.ToTable("TakipDosyasiKurumlari", "ozem");
+                e.HasKey(x => x.TakipDosyasiKurumID);
+                e.HasIndex(x => new { x.TakipDosyasiID, x.HospitalID }).IsUnique();
+                e.HasOne(x => x.TakipDosyasi).WithMany(d => d.Kurumlar).HasForeignKey(x => x.TakipDosyasiID).OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(x => x.Hospital).WithMany().HasForeignKey(x => x.HospitalID).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            builder.Entity<TedarikciMusteriNo>(e =>
+            {
+                e.ToTable("TedarikciMusteriNolari", "ozem");
+                e.HasKey(x => x.TedarikciMusteriNoID);
+                e.HasIndex(x => new { x.TedarikciID, x.Anahtar }).IsUnique();   // bir numara tek kuruma
+                e.HasIndex(x => x.HospitalID);
+                e.HasOne(x => x.Tedarikci).WithMany().HasForeignKey(x => x.TedarikciID).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.Hospital).WithMany().HasForeignKey(x => x.HospitalID).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            builder.Entity<Cihaz>(e =>
+            {
+                e.ToTable("Cihazlar", "ozem");
+                e.HasKey(x => x.CihazID);
+                e.HasIndex(x => new { x.TedarikciID, x.SeriAnahtar }).IsUnique();   // bir tedarikçide bir seri bir kez
+                e.HasOne(x => x.Tedarikci).WithMany().HasForeignKey(x => x.TedarikciID).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            builder.Entity<CihazYerlesim>(e =>
+            {
+                e.ToTable("CihazYerlesimleri", "ozem");
+                e.HasKey(x => x.CihazYerlesimID);
+                e.HasIndex(x => new { x.CihazID, x.BaslangicTarihi });
+                e.HasIndex(x => x.HospitalID);
+                e.HasOne(x => x.Cihaz).WithMany(c => c.Yerlesimler).HasForeignKey(x => x.CihazID).OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(x => x.Hospital).WithMany().HasForeignKey(x => x.HospitalID).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.Birim).WithMany().HasForeignKey(x => x.BirimId).OnDelete(DeleteBehavior.Restrict);
+                // Dosya silinirken servis bu alanı boşaltır
+                e.HasOne(x => x.TakipDosyasi).WithMany().HasForeignKey(x => x.TakipDosyasiID).OnDelete(DeleteBehavior.NoAction);
+            });
+
+            builder.Entity<Sozlesme>(e =>
+            {
+                e.ToTable("Sozlesmeler", "ozem");
+                e.HasKey(x => x.SozlesmeID);
+                e.HasIndex(x => x.SapSozlesmeNo);
+                e.HasOne(x => x.TakipDosyasi).WithMany(d => d.Sozlesmeler).HasForeignKey(x => x.TakipDosyasiID).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            builder.Entity<SozlesmeKalem>(e =>
+            {
+                e.ToTable("SozlesmeKalemleri", "ozem");
+                e.HasKey(x => x.SozlesmeKalemID);
+                e.HasIndex(x => new { x.SozlesmeID, x.Sira });
+                e.HasIndex(x => x.MalzemeAnahtar);
+                e.HasIndex(x => x.CihazID);
+                e.Ignore(x => x.DonemTutari);
+                e.HasOne(x => x.Sozlesme).WithMany(s => s.Kalemler).HasForeignKey(x => x.SozlesmeID).OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(x => x.Hospital).WithMany().HasForeignKey(x => x.HospitalID).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.Cihaz).WithMany().HasForeignKey(x => x.CihazID).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            builder.Entity<GelenFatura>(e =>
+            {
+                e.ToTable("GelenFaturalar", "ozem");
+                e.HasKey(x => x.GelenFaturaID);
+                e.HasIndex(x => new { x.TedarikciID, x.FaturaNo }).IsUnique();   // aynı fatura iki kez yüklenemez
+                e.HasIndex(x => new { x.TedarikciID, x.Donem });
+                e.HasIndex(x => x.SapAnahtar);
+                e.HasOne(x => x.Tedarikci).WithMany().HasForeignKey(x => x.TedarikciID).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            builder.Entity<GelenFaturaSatir>(e =>
+            {
+                e.ToTable("GelenFaturaSatirlari", "ozem");
+                e.HasKey(x => x.GelenFaturaSatirID);
+                e.HasIndex(x => x.SeriAnahtar);
+                e.HasOne(x => x.GelenFatura).WithMany(f => f.Satirlar).HasForeignKey(x => x.GelenFaturaID).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            builder.Entity<TedarikciMalzeme>(e =>
+            {
+                e.ToTable("TedarikciMalzemeleri", "ozem");
+                e.HasKey(x => x.TedarikciMalzemeID);
+                e.HasIndex(x => new { x.TedarikciID, x.Anahtar }).IsUnique();
+                e.HasOne(x => x.Tedarikci).WithMany().HasForeignKey(x => x.TedarikciID).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            builder.Entity<BeklenenKalemKarar>(e =>
+            {
+                e.ToTable("BeklenenKalemKararlari", "ozem");
+                e.HasKey(x => x.BeklenenKalemKararID);
+                e.HasIndex(x => new { x.SozlesmeKalemID, x.Donem }).IsUnique();
+                e.HasOne(x => x.SozlesmeKalem).WithMany().HasForeignKey(x => x.SozlesmeKalemID).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            builder.Entity<FaturaKontrolDonem>(e =>
+            {
+                e.ToTable("FaturaKontrolDonemleri", "ozem");
+                e.HasKey(x => x.FaturaKontrolDonemID);
+                e.HasIndex(x => new { x.TedarikciID, x.Donem }).IsUnique();
+                e.HasOne(x => x.Tedarikci).WithMany().HasForeignKey(x => x.TedarikciID).OnDelete(DeleteBehavior.Restrict);
             });
 
             // KotaHareket'e HospitalID FK ekle (nullable, SetNull davranışı)

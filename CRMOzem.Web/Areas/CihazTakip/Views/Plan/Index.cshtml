@@ -1,0 +1,75 @@
+@model FaturalamaPlaniVm
+@{
+    ViewData["Title"] = "Faturalama Planı";
+    ViewData["DosyaGoster"] = true;
+}
+
+@section Scripts {
+    <script src="~/js/cihaz-takip.js" asp-append-version="true"></script>
+}
+
+<div class="ym ym-genis">
+    <div class="ym-ust">
+        <div>
+            <a class="ym-geri" asp-controller="Dosya" asp-action="Index"><i class="fe fe-arrow-left"></i> Takip Dosyaları</a>
+            <h1>Faturalama Planı</h1>
+            <p>Sözleşme kalemlerinden ay ay beklenen tedarikçi faturaları (KDV hariç, sözleşme para biriminde). Taslak dosyalar dahil değildir.</p>
+        </div>
+        <div class="ym-ust-sag">
+            <a class="ym-btn" asp-action="Excel" asp-route-yil="@Model.Yil" asp-route-tedarikciId="@Model.TedarikciID" asp-route-hospitalId="@Model.HospitalID" asp-route-kalemli="true"><i class="fe fe-download"></i> Excel</a>
+        </div>
+    </div>
+
+    <div class="ym-izgara ym-izgara-4 ct-kpiler">
+        @foreach (var (pb, t) in Model.Tablo.GenelToplam.OrderBy(x => x.Key))
+        {
+            <div class="ym-kart ym-kpi">
+                <div class="ym-kpi-ad">@Model.Yil beklenen toplam</div>
+                <div class="ym-kpi-deger" style="font-size:1.3rem">@CtBicim.Tutar(t, pb)</div>
+                <div class="ym-kpi-alt">aylık ortalama @CtBicim.Tutar(t / 12m, pb)</div>
+            </div>
+        }
+        <div class="ym-kart ym-kpi">
+            <div class="ym-kpi-ad">Kurum</div>
+            <div class="ym-kpi-deger">@Model.Tablo.Satirlar.Where(s => s.HospitalID.HasValue).Select(s => s.HospitalID).Distinct().Count()</div>
+            <div class="ym-kpi-alt">bu yıl faturası beklenen</div>
+        </div>
+        @if (Model.TanimsizKurum > 0)
+        {
+            <div class="ym-kart ym-kpi ym-uyari-kart">
+                <div class="ym-kpi-ad">Kurumu belirsiz kalem</div>
+                <div class="ym-kpi-deger">@Model.TanimsizKurum</div>
+                <div class="ym-kpi-alt">çok kurumlu dosyada kurum seçilmemiş</div>
+            </div>
+        }
+    </div>
+
+    <div class="ym-kart">
+        <form method="get" class="ym-arac">
+            <div class="ct-takvim-nav">
+                <a class="ym-btn ym-btn-kucuk ym-btn-sade" asp-route-yil="@(Model.Yil - 1)" asp-route-tedarikciId="@Model.TedarikciID" asp-route-hospitalId="@Model.HospitalID" asp-route-kalemli="@Model.Kalemli" title="Önceki yıl"><i class="fe fe-chevron-left"></i></a>
+                <b style="min-width:3.2rem;text-align:center">@Model.Yil</b>
+                <a class="ym-btn ym-btn-kucuk ym-btn-sade" asp-route-yil="@(Model.Yil + 1)" asp-route-tedarikciId="@Model.TedarikciID" asp-route-hospitalId="@Model.HospitalID" asp-route-kalemli="@Model.Kalemli" title="Sonraki yıl"><i class="fe fe-chevron-right"></i></a>
+            </div>
+            <input type="hidden" name="yil" value="@Model.Yil" />
+            <select name="tedarikciId" class="ym-girdi" data-ct-oto aria-label="Tedarikçi">
+                <option value="">Tüm tedarikçiler</option>
+                @foreach (var t in Model.Tedarikciler)
+                {
+                    <option value="@t.Id" selected="@(t.Id == Model.TedarikciID)">@t.Ad</option>
+                }
+            </select>
+            <select name="hospitalId" class="ym-girdi" data-ct-oto aria-label="Kurum">
+                <option value="">Tüm kurumlar</option>
+                @foreach (var h in Model.Hastaneler)
+                {
+                    <option value="@h.Id" selected="@(h.Id == Model.HospitalID)">@h.Ad</option>
+                }
+            </select>
+            <label style="margin:0 0 0 auto;display:flex;gap:.4rem;align-items:center" class="ct-kucuk">
+                <input type="checkbox" name="kalemli" value="true" checked="@Model.Kalemli" data-ct-oto /> Kalem kırılımı
+            </label>
+        </form>
+        <partial name="_BeklenenTablo" model="Model.Tablo" view-data="ViewData" />
+    </div>
+</div>
